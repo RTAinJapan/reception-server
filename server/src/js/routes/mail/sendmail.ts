@@ -2,11 +2,9 @@ import fs from 'fs-extra';
 import AWS from 'aws-sdk';
 import nodemailer from 'nodemailer';
 
-// .envで指定
-// process.env.AWS_ACCESS_KEY_ID = "";
-// process.env.AWS_SECRET_ACCESS_KEY = "";
+// 認証情報は環境変数 AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY または EC2 の IAM ロールで指定
 const transporter = nodemailer.createTransport({
-  SES: new AWS.SES({ apiVersion: '2010-12-01', region: 'ap-northeast-1' }), // SESインスタンスを渡す
+  SES: new AWS.SES({ apiVersion: '2010-12-01', region: process.env.AWS_REGION || 'ap-northeast-1' }), // SESインスタンスを渡す
 });
 
 /**
@@ -27,7 +25,7 @@ const sendMail = async (address: string, subject: string, text: string, filepath
   }
 
   const sendObj = {
-    from: 'info@rtain.jp',
+    from: process.env.MAIL_FROM || 'info@rtain.jp',
     to: address,
     subject: subject,
     text: text,
@@ -35,6 +33,7 @@ const sendMail = async (address: string, subject: string, text: string, filepath
     attachments: attachments
   };
 
+  fs.mkdirpSync("data");
   fs.appendFileSync("data/senddump.log", JSON.stringify(sendObj, null, "  ") + ",\n");
   const result = await transporter.sendMail(sendObj);
   console.log(`${address} ${result.messageId}`);

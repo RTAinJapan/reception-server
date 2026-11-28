@@ -1,3 +1,5 @@
+CREATE SCHEMA IF NOT EXISTS receptiondb;
+
 /** 観客データ */
 CREATE table receptiondb.visitor (
   id BIGSERIAL NOT NULL,

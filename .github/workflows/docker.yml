@@ -1,4 +1,4 @@
-name: register Publish Docker image to ghcr.io
+name: Publish Docker image to ghcr.io
 
 # release時に実行
 on:
@@ -15,7 +15,7 @@ permissions:
 env:
   REGISTRY: ghcr.io
   # ${{ github.repository }}
-  IMAGE_NAME: 'rtainjapan/reception-server-register'
+  IMAGE_NAME: 'rtainjapan/reception-server'
   TAGS: |
     type=edge
     type=ref,event=pr
@@ -56,7 +56,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: ./register/Dockerfile
+          file: ./server/Dockerfile
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
