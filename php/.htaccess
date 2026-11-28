@@ -1,0 +1,16 @@
+# すべてのリクエストを index.php に渡す
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+# x-app-token ヘッダを PHP に渡す(CGI/FastCGI 環境向け)
+<IfModule mod_setenvif.c>
+  SetEnvIf X-App-Token "(.*)" HTTP_X_APP_TOKEN=$1
+</IfModule>
+
+# 設定ファイル等を直接見られないようにする
+<FilesMatch "^(config\.php|config\.sample\.php|README\.md)$">
+  Require all denied
+</FilesMatch>

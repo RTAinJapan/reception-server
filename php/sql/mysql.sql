@@ -1,0 +1,33 @@
+-- 観客データ
+CREATE TABLE IF NOT EXISTS `visitor` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `name` VARCHAR(255) NOT NULL,
+  `category` TEXT NOT NULL,
+  `start_at` DATETIME NOT NULL,
+  `end_at` DATETIME NOT NULL,
+  `identifier` TEXT NOT NULL,
+  `code` TEXT NOT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 名札持ち
+CREATE TABLE IF NOT EXISTS `badgeholder` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `name` VARCHAR(255) NOT NULL,
+  `category` TEXT NOT NULL,
+  `start_at` DATETIME NOT NULL,
+  `end_at` DATETIME NOT NULL,
+  `identifier` TEXT NOT NULL,
+  `code` TEXT NOT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 受付済みユーザー
+CREATE TABLE IF NOT EXISTS `accepted` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `name` VARCHAR(64) NOT NULL,
+  `category` VARCHAR(64) NOT NULL,
+  `code` VARCHAR(64) NOT NULL,
+  `timestamp` DATETIME(6) NOT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
