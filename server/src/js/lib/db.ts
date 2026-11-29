@@ -25,9 +25,9 @@ export const insert = async (table: Table, data: object | object[]): Promise<voi
 };
 
 /** 指定したカラムのみ全件取得 */
-export const selectColumn = async (table: Table, column: string): Promise<string[]> => {
-  const res = await axios.get(`${endpoint()}/${table}`, { params: { select: column } });
-  return res.data.map((row: any) => row[column]);
+export const selectColumns = async <T = Record<string, any>>(table: Table, columns: string[]): Promise<T[]> => {
+  const res = await axios.get(`${endpoint()}/${table}`, { params: { select: columns.join(','), order: 'id.asc' } });
+  return res.data;
 };
 
 /** id 指定で削除。削除件数を返す */

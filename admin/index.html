@@ -220,6 +220,56 @@
       [hidden] {
         display: none !important;
       }
+      .problems {
+        margin-bottom: 12px;
+      }
+      .problems .table-wrap {
+        max-height: 30vh;
+        border-color: var(--danger);
+      }
+      .problems td.message {
+        white-space: normal;
+        min-width: 16em;
+      }
+      .problems tbody tr {
+        cursor: pointer;
+      }
+      .section-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 12px 0 6px;
+        font-weight: 600;
+      }
+      .section-title .spacer {
+        flex: 1;
+      }
+      .section-title label {
+        font-weight: normal;
+      }
+      tr.invalid {
+        background: var(--danger-bg);
+      }
+      tr.invalid:hover {
+        background: var(--danger-bg);
+      }
+      td.invalid {
+        color: var(--danger);
+        font-weight: 600;
+        outline: 2px solid var(--danger);
+        outline-offset: -2px;
+      }
+      tr.flash {
+        animation: flash 1.2s ease-out;
+      }
+      @keyframes flash {
+        from {
+          box-shadow: inset 0 0 0 3px var(--primary);
+        }
+        to {
+          box-shadow: inset 0 0 0 3px transparent;
+        }
+      }
     </style>
   </head>
   <body>
@@ -301,6 +351,40 @@
       <h2 style="margin-top: 0; font-size: 16px">インポートの確認</h2>
       <p id="import-summary"></p>
       <div id="import-error" class="notice error" hidden></div>
+
+      <!-- 問題の一覧 -->
+      <div id="problems" class="problems" hidden>
+        <div class="section-title">
+          <span>問題のある箇所</span>
+          <span id="problem-count" class="muted"></span>
+          <span class="spacer"></span>
+          <button id="problem-csv">問題一覧を CSV で保存</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>行</th>
+                <th>name</th>
+                <th>code</th>
+                <th>項目</th>
+                <th>内容</th>
+              </tr>
+            </thead>
+            <tbody id="problem-rows"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="section-title">
+        <span>データ</span>
+        <span id="preview-count" class="muted"></span>
+        <span class="spacer"></span>
+        <label id="only-invalid-label" hidden
+          ><input id="only-invalid" type="checkbox" />
+          問題のある行のみ表示</label
+        >
+      </div>
       <div class="table-wrap">
         <table>
           <thead>
@@ -318,7 +402,7 @@
         <pre id="sample"></pre>
       </details>
       <div class="actions">
-        <button id="import-cancel">キャンセル</button>
+        <button id="import-cancel" autofocus>キャンセル</button>
         <button id="import-ok" class="primary">登録する</button>
       </div>
     </dialog>
@@ -377,6 +461,7 @@
         if (!res.ok || !json || json.status !== "ok") {
           const error = new Error((json && json.data) || `HTTP ${res.status}`);
           error.status = res.status;
+          error.body = json;
           throw error;
         }
         return json.data;
@@ -557,89 +642,262 @@
       };
 
       // ---------- インポート ----------
-      const validate = (items) => {
-        if (!Array.isArray(items)) return ["JSON の最上位が配列ではありません"];
-        if (items.length === 0) return ["データが0件です"];
-        const problems = [];
-        items.forEach((item, index) => {
-          if (!item || typeof item !== "object" || Array.isArray(item)) {
-            problems.push(`${index + 1}件目: オブジェクトではありません`);
-            return;
-          }
-          const missing = KEYS.filter(
-            (key) =>
-              item[key] === undefined || item[key] === null || item[key] === "",
-          );
-          if (missing.length > 0)
-            problems.push(
-              `${index + 1}件目: ${missing.join(", ")} がありません`,
-            );
-        });
-        return problems;
+      /** プレビューに表示する最大行数 */
+      const PREVIEW_LIMIT = 200;
+
+      const cellText = (item, key) => {
+        if (!item || typeof item !== "object" || Array.isArray(item)) return "";
+        const value = item[key];
+        if (value === undefined || value === null) return "";
+        return typeof value === "object"
+          ? JSON.stringify(value)
+          : String(value);
       };
+
+      /** 問題の「内容」欄。重複の相手も表示する */
+      const problemMessage = (problem) => {
+        const conflict = problem.conflict;
+        if (!conflict) return problem.message;
+        if (conflict.table) {
+          return `${problem.message}（${LABELS[conflict.table]} ID ${conflict.id}「${conflict.name}」）`;
+        }
+        return problem.message;
+      };
+
+      const renderPreview = () => {
+        const items = state.pending.items;
+        const byIndex = state.pending.byIndex;
+        const onlyInvalid = $("only-invalid").checked && byIndex.size > 0;
+        const indexes = onlyInvalid
+          ? [...byIndex.keys()].sort((a, b) => a - b)
+          : items.map((_, i) => i);
+        const shown = indexes.slice(0, PREVIEW_LIMIT);
+
+        $("import-head").replaceChildren(
+          el("th", { textContent: "行" }),
+          ...KEYS.map((key) => el("th", { textContent: key })),
+        );
+        $("import-rows").replaceChildren(
+          ...shown.map((index) => {
+            const item = items[index];
+            const problems = byIndex.get(index) || [];
+            const fields = new Set(problems.map((p) => p.field));
+            const tr = el(
+              "tr",
+              { className: problems.length > 0 ? "invalid" : "" },
+              [
+                el("td", { textContent: index + 1 }),
+                // オブジェクトでない行は中身をそのまま表示する
+                ...(!item || typeof item !== "object" || Array.isArray(item)
+                  ? [
+                      el("td", {
+                        colSpan: KEYS.length,
+                        className: "invalid",
+                        textContent: JSON.stringify(item),
+                      }),
+                    ]
+                  : []),
+                ...(!item || typeof item !== "object" || Array.isArray(item)
+                  ? []
+                  : KEYS
+                ).map((key) =>
+                  el("td", {
+                    className: fields.has(key) ? "invalid" : "",
+                    textContent: cellText(item, key),
+                    title: problems
+                      .filter((p) => p.field === key)
+                      .map(problemMessage)
+                      .join("\n"),
+                  }),
+                ),
+              ],
+            );
+            tr.dataset.index = index;
+            return tr;
+          }),
+          ...(indexes.length > shown.length
+            ? [
+                el("tr", {}, [
+                  el("td", {
+                    colSpan: KEYS.length + 1,
+                    className: "muted",
+                    textContent: `ほか ${indexes.length - shown.length} 件`,
+                  }),
+                ]),
+              ]
+            : []),
+        );
+        $("preview-count").textContent = onlyInvalid
+          ? `問題のある ${indexes.length} 件`
+          : `${items.length} 件`;
+      };
+
+      /** プレビューの該当行までスクロールする */
+      const jumpToRow = (index) => {
+        let tr = $("import-rows").querySelector(`tr[data-index="${index}"]`);
+        if (!tr && !$("only-invalid").checked) {
+          // 表示範囲外なら問題のある行のみの表示に切り替える
+          $("only-invalid").checked = true;
+          renderPreview();
+          tr = $("import-rows").querySelector(`tr[data-index="${index}"]`);
+        }
+        if (!tr) return;
+        tr.scrollIntoView({ block: "center", behavior: "smooth" });
+        tr.classList.remove("flash");
+        void tr.offsetWidth;
+        tr.classList.add("flash");
+      };
+
+      /** 検証結果(問題の一覧)を表示する */
+      const showProblems = (message, problems, truncated) => {
+        const byIndex = new Map();
+        for (const problem of problems) {
+          if (!byIndex.has(problem.index)) byIndex.set(problem.index, []);
+          byIndex.get(problem.index).push(problem);
+        }
+        state.pending.byIndex = byIndex;
+        state.pending.problems = problems;
+
+        $("import-error").hidden = !message;
+        $("import-error").textContent = message || "";
+        $("problems").hidden = problems.length === 0;
+        $("problem-count").textContent =
+          `${problems.length} 件` +
+          (truncated > 0 ? `（ほか ${truncated} 件は省略）` : "");
+        $("problem-rows").replaceChildren(
+          ...problems.map((problem) => {
+            const tr = el("tr", {}, [
+              el("td", { textContent: problem.index + 1 }),
+              el("td", { textContent: problem.name ?? "" }),
+              el("td", { className: "code", textContent: problem.code ?? "" }),
+              el("td", { textContent: problem.field ?? "（行全体）" }),
+              el("td", {
+                className: "message",
+                textContent: problemMessage(problem),
+              }),
+            ]);
+            tr.title = "クリックでデータの該当行を表示";
+            tr.addEventListener("click", () => {
+              jumpToRow(problem.index);
+              if (problem.conflict && problem.conflict.index !== undefined) {
+                // ファイル内の重複は相手の行も示す
+                setTimeout(() => jumpToRow(problem.conflict.index), 900);
+              }
+            });
+            return tr;
+          }),
+        );
+        $("only-invalid-label").hidden = problems.length === 0;
+        $("only-invalid").checked = problems.length > 0;
+        renderPreview();
+      };
+
+      const downloadProblems = () => {
+        const quote = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+        const lines = [
+          ["行", "name", "code", "項目", "内容"].map(quote).join(","),
+        ];
+        for (const p of state.pending.problems) {
+          lines.push(
+            [
+              p.index + 1,
+              p.name,
+              p.code,
+              p.field ?? "（行全体）",
+              problemMessage(p),
+            ]
+              .map(quote)
+              .join(","),
+          );
+        }
+        // Excel で文字化けしないよう BOM を付ける
+        const blob = new Blob(["\ufeff" + lines.join("\r\n")], {
+          type: "text/csv",
+        });
+        const a = el("a", {
+          href: URL.createObjectURL(blob),
+          // ブラウザによっては日本語のファイル名が使えないため英数字にする
+          download: `import-errors-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "")}.csv`,
+        });
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      };
+
+      /** 登録(dryRun の場合は検証のみ) */
+      const sendImport = (dryRun) =>
+        api(`${state.table}/import${dryRun ? "?dry_run=1" : ""}`, {
+          body: state.pending.items,
+        });
 
       const openImport = async (file) => {
         let items;
         try {
           items = JSON.parse(await file.text());
         } catch (e) {
-          notice("error", `JSON として読み込めませんでした: ${e.message}`);
+          notice(
+            "error",
+            `${file.name} を JSON として読み込めませんでした: ${e.message}`,
+          );
           return;
         }
-        const problems = validate(items);
-        state.pending = problems.length === 0 ? items : null;
+        if (!Array.isArray(items) || items.length === 0) {
+          notice(
+            "error",
+            `${file.name}: JSON は1件以上のオブジェクトの配列にしてください`,
+          );
+          return;
+        }
+        notice("", "");
+        state.pending = {
+          fileName: file.name,
+          items,
+          byIndex: new Map(),
+          problems: [],
+        };
 
         $("import-summary").textContent =
-          `${file.name} を${LABELS[state.table]}に登録します。` +
-          (Array.isArray(items) ? `（${items.length} 件）` : "");
-        $("import-error").hidden = problems.length === 0;
-        $("import-error").textContent =
-          problems.slice(0, 20).join("\n") +
-          (problems.length > 20 ? `\nほか ${problems.length - 20} 件` : "");
-        $("import-ok").disabled = problems.length > 0;
-        $("import-ok").textContent = Array.isArray(items)
-          ? `${items.length} 件を登録する`
-          : "登録する";
-
-        $("import-head").replaceChildren(
-          el("th", { textContent: "#" }),
-          ...KEYS.map((key) => el("th", { textContent: key })),
-        );
-        const preview = Array.isArray(items) ? items.slice(0, 100) : [];
-        $("import-rows").replaceChildren(
-          ...preview.map((item, index) =>
-            el("tr", {}, [
-              el("td", { textContent: index + 1 }),
-              ...KEYS.map((key) =>
-                el("td", {
-                  textContent:
-                    item && typeof item === "object" ? (item[key] ?? "") : "",
-                }),
-              ),
-            ]),
-          ),
-          ...(Array.isArray(items) && items.length > preview.length
-            ? [
-                el("tr", {}, [
-                  el("td", {
-                    colSpan: KEYS.length + 1,
-                    className: "muted",
-                    textContent: `ほか ${items.length - preview.length} 件`,
-                  }),
-                ]),
-              ]
-            : []),
-        );
+          `${file.name}（${items.length} 件）を${LABELS[state.table]}に登録します。`;
+        $("import-ok").textContent = `${items.length} 件を登録する`;
+        $("import-ok").disabled = true;
+        showProblems("", [], 0);
+        $("import-error").hidden = false;
+        $("import-error").className = "notice";
+        $("import-error").textContent = "データを検証しています…";
         $("import-dialog").showModal();
+
+        try {
+          await sendImport(true);
+          $("import-error").className = "notice ok";
+          $("import-error").textContent = "問題は見つかりませんでした。";
+          $("import-ok").disabled = false;
+        } catch (e) {
+          handleImportError(e);
+        }
+      };
+
+      const handleImportError = (e) => {
+        if (e.status === 401) {
+          $("import-dialog").close();
+          handleError(e);
+          return;
+        }
+        $("import-error").className = "notice error";
+        const body = e.body || {};
+        showProblems(
+          e.message,
+          Array.isArray(body.errors) ? body.errors : [],
+          body.truncated || 0,
+        );
+        $("import-ok").disabled = true;
       };
 
       const submitImport = async () => {
         if (!state.pending) return;
         $("import-ok").disabled = true;
         try {
-          const result = await api(`${state.table}/import`, {
-            body: state.pending,
-          });
+          const result = await sendImport(false);
           $("import-dialog").close();
           notice(
             "ok",
@@ -647,14 +905,8 @@
           );
           await load();
         } catch (e) {
-          if (e.status === 401) {
-            $("import-dialog").close();
-            handleError(e);
-            return;
-          }
-          // サーバー側の検証エラー(重複など)はダイアログ内に表示する
-          $("import-error").hidden = false;
-          $("import-error").textContent = e.message;
+          // 検証後に他の人が登録した等で重複した場合もここで表示する
+          handleImportError(e);
         }
       };
 
@@ -712,6 +964,8 @@
         $("import-dialog").close(),
       );
       $("import-ok").addEventListener("click", submitImport);
+      $("only-invalid").addEventListener("change", renderPreview);
+      $("problem-csv").addEventListener("click", downloadProblems);
       $("logout").addEventListener("click", async () => {
         try {
           await api("logout", { method: "POST" });

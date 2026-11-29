@@ -9,7 +9,7 @@
  * POST admin/api/logout         ログアウト
  * GET  admin/api/me             ログイン中のユーザー
  * GET  admin/api/{table}        一覧 (visitor | badgeholder)
- * POST admin/api/{table}/import JSON インポート(配列)
+ * POST admin/api/{table}/import JSON インポート(配列)。?dry_run=1 で検証のみ
  * POST admin/api/{table}/delete 削除 { ids: number[] }
  *
  * セッションは署名付き Cookie (HMAC-SHA256) で、サーバー側に状態を持たない。
@@ -21,6 +21,9 @@ class Admin
     /** 書き込み API で要求するヘッダ(CSRF 対策) */
     const CSRF_VALUE = 'reception-admin';
     const MAX_IMPORT_ROWS = 10000;
+    /** レスポンスに含める問題の最大件数 */
+    const MAX_ERRORS = 1000;
+    const TABLE_LABELS = ['visitor' => '観客', 'badgeholder' => '名札持ち'];
     const TABLES = ['visitor', 'badgeholder'];
 
     // ---------- 設定 ----------
@@ -252,21 +255,30 @@ class Admin
         throw new HttpError(404, 'not found');
     }
 
+    /**
+     * インポート。?dry_run=1 の場合は検証のみ行い登録しない
+     * 不正な場合は { status: 'ng', data: メッセージ, errors: [...] } を返す
+     *   errors[]: index(0始まり), name, code, field(行全体なら null), message,
+     *             conflict(重複の相手: {table, id, name} または {index})
+     */
     private static function import($table, array $session)
     {
+        $dryRun = isset($_GET['dry_run']) && $_GET['dry_run'] === '1';
         $items = Http::jsonBody();
         if (count($items) === 0 || array_keys($items) !== range(0, count($items) - 1)) {
-            throw new HttpError(400, 'JSON は1件以上のオブジェクトの配列にしてください');
+            Http::send(400, 'ng', 'JSON は1件以上のオブジェクトの配列にしてください', ['errors' => []]);
         }
         if (count($items) > self::MAX_IMPORT_ROWS) {
-            throw new HttpError(400, '一度にインポートできるのは ' . self::MAX_IMPORT_ROWS . ' 件までです');
+            Http::send(400, 'ng', '一度にインポートできるのは ' . self::MAX_IMPORT_ROWS . ' 件までです', ['errors' => []]);
         }
 
         // 登録済みの code (観客・名札持ちの両方。受付アプリは両方を合わせて code で照合するため)
         $existing = [];
         foreach (self::TABLES as $t) {
-            foreach (db()->selectColumn($t, 'code') as $code) {
-                $existing[(string)$code] = true;
+            foreach (db()->selectColumns($t, ['id', 'name', 'code']) as $r) {
+                if (!isset($existing[(string)$r['code']])) {
+                    $existing[(string)$r['code']] = ['table' => $t, 'id' => (int)$r['id'], 'name' => (string)$r['name']];
+                }
             }
         }
 
@@ -274,32 +286,54 @@ class Admin
         $problems = [];
         $seen = [];
         foreach ($items as $index => $item) {
-            try {
-                $row = toPersonRow($item);
-                if (isset($existing[$row['code']])) {
-                    throw new HttpError(400, "code が登録済みです ({$row['code']})");
+            $result = validatePersonRow($item);
+            $name = self::text($item, 'name');
+            $code = self::text($item, 'code');
+            foreach ($result['issues'] as $issue) {
+                $problems[] = ['index' => $index, 'name' => $name, 'code' => $code, 'field' => $issue['field'], 'message' => $issue['message']];
+            }
+            if ($code !== null && $code !== '') {
+                if (isset($existing[$code])) {
+                    $found = $existing[$code];
+                    $problems[] = ['index' => $index, 'name' => $name, 'code' => $code, 'field' => 'code',
+                        'message' => '登録済みの' . self::TABLE_LABELS[$found['table']] . 'と重複しています', 'conflict' => $found];
+                } elseif (isset($seen[$code])) {
+                    $first = $seen[$code];
+                    $problems[] = ['index' => $index, 'name' => $name, 'code' => $code, 'field' => 'code',
+                        'message' => 'ファイル内の ' . ($first + 1) . ' 行目と重複しています', 'conflict' => ['index' => $first]];
+                } else {
+                    $seen[$code] = $index;
                 }
-                if (isset($seen[$row['code']])) {
-                    throw new HttpError(400, "code がファイル内で重複しています ({$row['code']})");
-                }
-                $seen[$row['code']] = true;
-                $rows[] = $row;
-            } catch (HttpError $e) {
-                $problems[] = ($index + 1) . '件目: ' . $e->getMessage();
+            }
+            if ($result['row'] !== null) {
+                $rows[] = $result['row'];
             }
         }
+
         if ($problems) {
-            $head = array_slice($problems, 0, 20);
-            if (count($problems) > count($head)) {
-                $head[] = 'ほか ' . (count($problems) - count($head)) . ' 件';
-            }
-            throw new HttpError(400, "不正なデータがあるため登録しませんでした\n" . implode("\n", $head));
+            $rowCount = count(array_unique(array_column($problems, 'index')));
+            Http::send(400, 'ng', count($items) . " 件中 {$rowCount} 件に問題があるため登録できません", [
+                'errors' => array_slice($problems, 0, self::MAX_ERRORS),
+                'truncated' => max(0, count($problems) - self::MAX_ERRORS),
+            ]);
+        }
+        if ($dryRun) {
+            Http::send(200, 'ok', ['count' => count($rows), 'dryRun' => true]);
         }
 
         // 1トランザクションで登録するため、全件登録か全件失敗のどちらか
         db()->insertRows($table, $rows);
         error_log("[reception-server admin] import {$table} " . count($rows) . " rows by {$session['id']}");
         Http::send(201, 'ok', ['count' => count($rows)]);
+    }
+
+    /** 行の値を文字列で取り出す(無ければ null) */
+    private static function text($item, $key)
+    {
+        if (!is_array($item) || !isset($item[$key]) || is_array($item[$key])) {
+            return null;
+        }
+        return (string)$item[$key];
     }
 
     // ---------- セッション ----------

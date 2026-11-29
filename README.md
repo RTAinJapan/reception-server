@@ -75,6 +75,21 @@ RTA in Japan の入場受付ツール [reception-app](https://github.com/RTAinJa
   ```
 
 - 1件でも不正なデータがあれば何も登録しない。`code` が観客・名札持ちを通して重複する場合（登録済み・ファイル内）も不正として扱う（受付アプリは両方を合わせて `code` で照合するため）
+- ファイルを選ぶと登録前に検証し、問題のある行・項目・内容（重複の場合は相手のデータ）を一覧表示する。一覧は CSV で保存できる
+- API で使う場合は `POST /admin/api/{visitor|badgeholder}/import?dry_run=1` で検証のみ行える。不正な場合は `errors` に問題の一覧が入る
+
+  ```jsonc
+  {
+    "status": "ng",
+    "data": "9 件中 2 件に問題があるため登録できません",
+    "errors": [
+      // index は 0 始まりの行番号。field は行全体の問題なら null
+      { "index": 1, "name": "観客2", "code": "C001", "field": "code", "message": "登録済みの名札持ちと重複しています", "conflict": { "table": "badgeholder", "id": 1, "name": "既存" } },
+      { "index": 4, "name": "観客5", "code": "C005", "field": "start_at", "message": "日時の形式が不正です (12月26日)" }
+    ],
+    "truncated": 0 // 1000 件を超えた分の件数
+  }
+  ```
 
 ### 設定
 

@@ -70,22 +70,53 @@ function requireKeys($item, array $keys)
 }
 
 /**
+ * 観客 / 名札持ち 1行分を検証する。問題がすべて issues に入る
+ * @return array ['row' => array|null, 'issues' => [['field' => string|null, 'message' => string], ...]]
+ */
+function validatePersonRow($item)
+{
+    if (!is_array($item) || (count($item) > 0 && array_keys($item) === range(0, count($item) - 1))) {
+        return ['row' => null, 'issues' => [['field' => null, 'message' => 'オブジェクトではありません']]];
+    }
+    $issues = [];
+    $row = [];
+    foreach (PERSON_REQUIRED as $key) {
+        if (!isset($item[$key]) || $item[$key] === '') {
+            $issues[] = ['field' => $key, 'message' => '値がありません'];
+        } elseif (is_array($item[$key])) {
+            $issues[] = ['field' => $key, 'message' => '文字列ではありません'];
+        } else {
+            $row[$key] = is_bool($item[$key]) ? ($item[$key] ? 'true' : 'false') : (string)$item[$key];
+        }
+    }
+    foreach (['start_at', 'end_at'] as $key) {
+        if (isset($row[$key])) {
+            try {
+                $row[$key] = normalizeDatetime($row[$key], $key);
+            } catch (HttpError $e) {
+                $issues[] = ['field' => $key, 'message' => "日時の形式が不正です ({$row[$key]})"];
+            }
+        }
+    }
+    return ['row' => count($issues) === 0 ? $row : null, 'issues' => $issues];
+}
+
+/**
  * 観客 / 名札持ち 1行分を検証して登録用の値に変換する
  * @return array
+ * @throws HttpError 不正な場合(最初の問題)
  */
 function toPersonRow($item)
 {
-    if (!is_array($item) || (count($item) > 0 && array_keys($item) === range(0, count($item) - 1))) {
-        throw new HttpError(400, 'オブジェクトではありません');
+    $result = validatePersonRow($item);
+    if ($result['row'] === null) {
+        $issue = $result['issues'][0];
+        if ($issue['message'] === '値がありません') {
+            throw new HttpError(400, "パラメータ未指定 {$issue['field']}");
+        }
+        throw new HttpError(400, ($issue['field'] !== null ? "{$issue['field']}: " : '') . $issue['message']);
     }
-    requireKeys($item, PERSON_REQUIRED);
-    $row = [];
-    foreach (PERSON_REQUIRED as $key) {
-        $row[$key] = (string)$item[$key];
-    }
-    $row['start_at'] = normalizeDatetime($row['start_at'], 'start_at');
-    $row['end_at'] = normalizeDatetime($row['end_at'], 'end_at');
-    return $row;
+    return $result['row'];
 }
 
 function handlePerson($table, $method)

@@ -100,12 +100,14 @@ class Db
     }
 
     /**
-     * 1カラムのみ全件取得
-     * @return string[]
+     * 指定したカラムのみ全件取得
+     * @param string[] $columns
+     * @return array
      */
-    public function selectColumn($table, $column)
+    public function selectColumns($table, array $columns)
     {
-        return $this->pdo->query('SELECT ' . $this->q($column) . ' FROM ' . $this->q($table))->fetchAll(PDO::FETCH_COLUMN);
+        $cols = implode(', ', array_map([$this, 'q'], $columns));
+        return $this->pdo->query("SELECT {$cols} FROM " . $this->q($table) . ' ORDER BY ' . $this->q('id') . ' ASC')->fetchAll();
     }
 
     /**

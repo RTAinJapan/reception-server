@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { AdminConfig, authenticate, authorizeUrl, configErrors, loadAdminConfig } from '../lib/discord';
 import { AdminSession, SESSION_COOKIE, STATE_COOKIE, parseCookies, randomToken, setCookie, sign, verify } from '../lib/session';
-import { deleteByIds, errorMessage, insert, selectAll, selectColumn } from '../lib/db';
-import { PERSON_TABLES, PersonRow, isPersonTable, toPersonRow } from '../lib/person';
+import { deleteByIds, errorMessage, insert, selectAll, selectColumns } from '../lib/db';
+import { PERSON_TABLES, PersonRow, PersonTable, isPersonTable, validatePersonRow } from '../lib/person';
 
 /**
  * 管理画面
@@ -14,7 +14,7 @@ import { PERSON_TABLES, PersonRow, isPersonTable, toPersonRow } from '../lib/per
  * - POST /admin/api/logout         ログアウト
  * - GET  /admin/api/me             ログイン中のユーザー
  * - GET  /admin/api/:table         一覧 (visitor | badgeholder)
- * - POST /admin/api/:table/import  JSON インポート(配列)
+ * - POST /admin/api/:table/import  JSON インポート(配列)。?dry_run=1 で検証のみ
  * - POST /admin/api/:table/delete  削除 { ids: number[] }
  */
 
@@ -24,6 +24,8 @@ const CSRF_VALUE = 'reception-admin';
 
 /** 1回のインポートで扱う最大件数 */
 const MAX_IMPORT_ROWS = 10000;
+
+const TABLE_LABELS: Record<PersonTable, string> = { visitor: '観客', badgeholder: '名札持ち' };
 
 const config: AdminConfig = loadAdminConfig();
 const errors = configErrors(config);
@@ -138,43 +140,86 @@ api.get('/:table', async (req, res) => {
   }
 });
 
+/** インポートの問題1件 */
+type ImportError = {
+  /** 0 始まりの行番号 */
+  index: number;
+  name: string | null;
+  code: string | null;
+  /** 問題のある項目。行全体の問題なら null */
+  field: string | null;
+  message: string;
+  /** 重複の相手(登録済みデータ、またはファイル内の行) */
+  conflict?: { table: PersonTable; id: number; name: string } | { index: number };
+};
+
+/** レスポンスに含める問題の最大件数 */
+const MAX_ERRORS = 1000;
+
+const text = (value: any) => (value === undefined || value === null || typeof value === 'object' ? null : String(value));
+
+/**
+ * インポート。?dry_run=1 の場合は検証のみ行い登録しない
+ * 不正な場合は { status: 'ng', data: メッセージ, errors: ImportError[] } を返す
+ */
 api.post('/:table/import', async (req, res) => {
   const table = req.params.table;
   if (!isPersonTable(table)) return res.status(404).send({ status: 'ng', data: 'not found' });
+  const dryRun = req.query.dry_run === '1';
 
   const items = req.body;
   if (!Array.isArray(items) || items.length === 0) {
-    return res.status(400).send({ status: 'ng', data: 'JSON は1件以上のオブジェクトの配列にしてください' });
+    return res.status(400).send({ status: 'ng', data: 'JSON は1件以上のオブジェクトの配列にしてください', errors: [] });
   }
   if (items.length > MAX_IMPORT_ROWS) {
-    return res.status(400).send({ status: 'ng', data: `一度にインポートできるのは ${MAX_IMPORT_ROWS} 件までです` });
+    return res.status(400).send({ status: 'ng', data: `一度にインポートできるのは ${MAX_IMPORT_ROWS} 件までです`, errors: [] });
   }
 
   try {
     // 登録済みの code (観客・名札持ちの両方。受付アプリは両方を合わせて code で照合するため)
-    const existing = new Set<string>();
+    const existing = new Map<string, { table: PersonTable; id: number; name: string }>();
     for (const t of PERSON_TABLES) {
-      for (const code of await selectColumn(t, 'code')) existing.add(code);
+      for (const row of await selectColumns<{ id: number; name: string; code: string }>(t, ['id', 'name', 'code'])) {
+        if (!existing.has(row.code)) existing.set(row.code, { table: t, id: row.id, name: row.name });
+      }
     }
 
     const rows: PersonRow[] = [];
-    const problems: string[] = [];
-    const seen = new Set<string>();
+    const problems: ImportError[] = [];
+    const seen = new Map<string, number>();
     items.forEach((item, index) => {
-      try {
-        const row = toPersonRow(item);
-        if (existing.has(row.code)) throw new Error(`code が登録済みです (${row.code})`);
-        if (seen.has(row.code)) throw new Error(`code がファイル内で重複しています (${row.code})`);
-        seen.add(row.code);
-        rows.push(row);
-      } catch (e) {
-        problems.push(`${index + 1}件目: ${e.message}`);
+      const { row, issues } = validatePersonRow(item);
+      const isObject = item && typeof item === 'object' && !Array.isArray(item);
+      const name = isObject ? text(item.name) : null;
+      const code = isObject ? text(item.code) : null;
+      for (const issue of issues) {
+        problems.push({ index, name, code, field: issue.field, message: issue.message });
       }
+      if (code !== null && code !== '') {
+        const found = existing.get(code);
+        if (found) {
+          problems.push({ index, name, code, field: 'code', message: `登録済みの${TABLE_LABELS[found.table]}と重複しています`, conflict: found });
+        } else if (seen.has(code)) {
+          const first = seen.get(code)!;
+          problems.push({ index, name, code, field: 'code', message: `ファイル内の ${first + 1} 行目と重複しています`, conflict: { index: first } });
+        } else {
+          seen.set(code, index);
+        }
+      }
+      if (row) rows.push(row);
     });
+
     if (problems.length > 0) {
-      const head = problems.slice(0, 20);
-      if (problems.length > head.length) head.push(`ほか ${problems.length - head.length} 件`);
-      return res.status(400).send({ status: 'ng', data: `不正なデータがあるため登録しませんでした\n${head.join('\n')}` });
+      const rowCount = new Set(problems.map((e) => e.index)).size;
+      return res.status(400).send({
+        status: 'ng',
+        data: `${items.length} 件中 ${rowCount} 件に問題があるため登録できません`,
+        errors: problems.slice(0, MAX_ERRORS),
+        truncated: Math.max(0, problems.length - MAX_ERRORS),
+      });
+    }
+    if (dryRun) {
+      return res.send({ status: 'ok', data: { count: rows.length, dryRun: true } });
     }
 
     // PostgREST は1リクエストを1トランザクションで処理するため、全件登録か全件失敗のどちらか
