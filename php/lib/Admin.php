@@ -426,13 +426,24 @@ class Admin
                 'timeout' => 15,
                 'ignore_errors' => true,
             ]]);
-            $text = @file_get_contents($url, false, $context);
+            // $http_response_header は PHP 8.5 で非推奨のため、ストリームのメタデータからヘッダを取る
+            $fp = @fopen($url, 'r', false, $context);
+            if ($fp === false) {
+                throw new RuntimeException('Discord との通信に失敗しました');
+            }
+            $text = stream_get_contents($fp);
+            $meta = stream_get_meta_data($fp);
+            fclose($fp);
             if ($text === false) {
                 throw new RuntimeException('Discord との通信に失敗しました');
             }
             $status = 0;
-            if (isset($http_response_header[0]) && preg_match('#\s(\d{3})\s#', $http_response_header[0] . ' ', $m)) {
-                $status = (int)$m[1];
+            $responseHeaders = isset($meta['wrapper_data']) && is_array($meta['wrapper_data']) ? $meta['wrapper_data'] : [];
+            foreach ($responseHeaders as $line) {
+                // リダイレクトがあると複数のステータス行が入るため、最後のものを使う
+                if (preg_match('#^HTTP/\S+\s+(\d{3})#', (string)$line, $m)) {
+                    $status = (int)$m[1];
+                }
             }
         }
         $json = json_decode($text, true);

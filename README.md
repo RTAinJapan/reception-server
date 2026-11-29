@@ -7,7 +7,7 @@ RTA in Japan の入場受付ツール [reception-app](https://github.com/RTAinJa
 | ディレクトリ | 実装 | DB | 想定環境 |
 | --- | --- | --- | --- |
 | `server/` | Node.js (Express) / Docker | PostgreSQL (PostgREST 経由) | EC2 等 |
-| `php/` | PHP 7.4+ (ライブラリ不要) | SQLite / MySQL / PostgreSQL (PDO) | 無料のPHPレンタルサーバー等 |
+| `php/` | PHP 7.4 以上 (8.5 で動作確認済み、ライブラリ不要) | SQLite / MySQL / PostgreSQL (PDO) | 無料のPHPレンタルサーバー等 |
 
 ## API
 
