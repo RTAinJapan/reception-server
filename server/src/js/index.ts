@@ -1,5 +1,4 @@
 import express from 'express';
-import expressListEndpoints from 'express-list-endpoints';
 import cors from 'cors';
 import createPersonRouter from './routes/person';
 import accepted from './routes/accepted';
@@ -14,8 +13,13 @@ app.use('/badgeholder', createPersonRouter('badgeholder'));
 app.use('/accepted', accepted);
 app.use('/mail', mail);
 
+// 未定義のパス
+app.use((req, res) => {
+  return res.status(404).send({ status: 'ng', data: 'not found' });
+});
+
 // JSON パースエラー等
-app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+app.use((err: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.warn(err.message);
   return res.status(err.status || 500).send({ status: 'ng', data: err.message });
 });
@@ -35,7 +39,17 @@ if (!process.env.WRITE_TOKEN && !process.env.READ_TOKEN) {
 const port = Number(process.env.PORT || 3000);
 app.listen(port, () => {
   console.log(`Listen started at port ${port}.`);
-  console.log(expressListEndpoints(app));
+  console.log(
+    [
+      'GET  /visitor      (read)',
+      'POST /visitor      (write)',
+      'GET  /badgeholder  (read)',
+      'POST /badgeholder  (write)',
+      'GET  /accepted     (read)',
+      'POST /accepted     (read)',
+      'POST /mail         (write)',
+    ].join('\n'),
+  );
 });
 
 export default app;

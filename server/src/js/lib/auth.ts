@@ -1,5 +1,5 @@
 import * as Express from 'express';
-import crypto from 'crypto';
+import crypto from 'node:crypto';
 
 /**
  * 権限レベル

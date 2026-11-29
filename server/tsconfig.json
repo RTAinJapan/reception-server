@@ -1,37 +1,17 @@
 {
   "compilerOptions": {
     "outDir": "build",
-    "module": "commonjs",
-    "types": [
-      "node"
-    ],
-    "target": "esnext",
-    "sourceMap": false,
-    "allowJs": true,
-    "moduleResolution": "node",
     "rootDir": "src",
-    "forceConsistentCasingInFileNames": true,
-    // "resolveJsonModule": true,
-    "esModuleInterop": true, // これ指定するとトランスパイル後のモジュール読み込みでコケる
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "target": "es2024",
+    "types": ["node"],
+    "strict": true,
+    "useUnknownInCatchVariables": false,
     "noImplicitReturns": true,
-    "noImplicitThis": true,
-    "noImplicitAny": true,
-    "importHelpers": true,
-    "strictNullChecks": true,
-    "noUnusedLocals": false,
-    "typeRoots": [
-      "node_modules/@types",
-      "src/types"
-    ]
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "sourceMap": false
   },
-  "include": [
-    "src/**/*"
-  ],
-  "exclude": [
-    "node_modules",
-    "build",
-    "scripts",
-    "acceptance-tests",
-    "webpack"
-  ]
+  "include": ["src/**/*"]
 }

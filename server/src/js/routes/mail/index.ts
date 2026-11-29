@@ -1,7 +1,7 @@
 import * as Express from 'express';
 import QRCode from 'qrcode';
-import fs from 'fs-extra';
-import path from 'path';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import sendMail from './sendmail';
 import { requirePermission } from '../../lib/auth';
 
@@ -54,7 +54,7 @@ router.post('/', requirePermission('write'), async (req, res) => {
  * @param code コード
  */
 const createQr = async (qrpath: string, code: string): Promise<void> => {
-  await fs.mkdirp(path.dirname(qrpath));
+  await fs.mkdir(path.dirname(qrpath), { recursive: true });
   await QRCode.toFile(qrpath, code, { type: 'png', errorCorrectionLevel: 'H' });
 };
 

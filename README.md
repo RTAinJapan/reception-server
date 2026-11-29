@@ -59,7 +59,7 @@ RTA in Japan の入場受付ツール [reception-app](https://github.com/RTAinJa
 docker compose up -d --build
 ```
 
-`docker-compose.yml` の環境変数を設定する。
+`compose.yaml` の環境変数を設定する。
 
 | 環境変数 | 内容 |
 | --- | --- |
@@ -71,6 +71,19 @@ docker compose up -d --build
 | `PORT` | 待受ポート (既定: 3000) |
 
 DBは `sql/` のSQLで作成する。イメージはリリース時に `ghcr.io/rtainjapan/reception-server` へ公開される。
+
+### 開発
+
+Node.js 26 以上が必要。
+
+```bash
+cd server
+npm ci
+npm run build        # TypeScript 7 でビルド
+npm run lint         # oxlint
+npm run format       # prettier
+DB_ENDPOINT=http://localhost:3000 npm start
+```
 
 ## PHP版 (`php/`)
 
