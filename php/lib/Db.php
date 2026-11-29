@@ -100,6 +100,33 @@ class Db
     }
 
     /**
+     * 1カラムのみ全件取得
+     * @return string[]
+     */
+    public function selectColumn($table, $column)
+    {
+        return $this->pdo->query('SELECT ' . $this->q($column) . ' FROM ' . $this->q($table))->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    /**
+     * id 指定で削除
+     * @param int[] $ids
+     * @return int 削除件数
+     */
+    public function deleteIds($table, array $ids)
+    {
+        if (count($ids) === 0) {
+            return 0;
+        }
+        $sql = 'DELETE FROM ' . $this->q($table) . ' WHERE ' . $this->q('id') . ' IN (' . implode(', ', array_fill(0, count($ids), '?')) . ')';
+        return $this->transaction(function (PDO $pdo) use ($sql, $ids) {
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute(array_values(array_map('intval', $ids)));
+            return $stmt->rowCount();
+        });
+    }
+
+    /**
      * 複数行を1トランザクションで登録
      * @param string $table
      * @param array[] $rows カラム名 => 値 の配列

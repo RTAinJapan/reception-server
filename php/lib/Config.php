@@ -26,6 +26,11 @@ class Config
 
     public static function get($key, $default = null)
     {
-        return array_key_exists($key, self::$values) ? self::$values[$key] : $default;
+        if (array_key_exists($key, self::$values)) {
+            return self::$values[$key];
+        }
+        // 設定ファイルに無いキーも環境変数から読む
+        $env = getenv(strtoupper($key));
+        return $env !== false ? $env : $default;
     }
 }

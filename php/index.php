@@ -8,22 +8,20 @@
  * POST /badgeholder  名札持ち登録        (write)
  * GET  /accepted     受付済み一覧        (read)
  * POST /accepted     受付登録(1件/複数件) (read)  登録後の全データを返す
+ *
+ * /admin/            管理画面 (Discord ログイン)。lib/Admin.php
  */
 
 require __DIR__ . '/lib/Config.php';
 require __DIR__ . '/lib/Http.php';
 require __DIR__ . '/lib/Auth.php';
 require __DIR__ . '/lib/Db.php';
+require __DIR__ . '/lib/Admin.php';
 
 Config::load(__DIR__);
 date_default_timezone_set((string)Config::get('timezone', 'Asia/Tokyo'));
 
-Http::cors((string)Config::get('cors_origin', '*'));
 $method = isset($_SERVER['REQUEST_METHOD']) ? strtoupper($_SERVER['REQUEST_METHOD']) : 'GET';
-if ($method === 'OPTIONS') {
-    http_response_code(204);
-    exit;
-}
 
 const PERSON_COLUMNS = ['id', 'name', 'category', 'start_at', 'end_at', 'identifier', 'code'];
 const PERSON_REQUIRED = ['name', 'category', 'start_at', 'end_at', 'identifier', 'code'];
@@ -47,6 +45,10 @@ function db()
  */
 function normalizeDatetime($value, $key)
 {
+    // 'YYYY/MM/DD hh:mm:ss' や ISO 8601 など、年から始まる形式のみ受け付ける
+    if (!preg_match('/^\d{4}[-\/]\d{1,2}[-\/]\d{1,2}/', (string)$value)) {
+        throw new HttpError(400, "日時の形式が不正です {$key}");
+    }
     try {
         $dt = new DateTime((string)$value);
     } catch (Exception $e) {
@@ -67,6 +69,25 @@ function requireKeys($item, array $keys)
     }
 }
 
+/**
+ * 観客 / 名札持ち 1行分を検証して登録用の値に変換する
+ * @return array
+ */
+function toPersonRow($item)
+{
+    if (!is_array($item) || (count($item) > 0 && array_keys($item) === range(0, count($item) - 1))) {
+        throw new HttpError(400, 'オブジェクトではありません');
+    }
+    requireKeys($item, PERSON_REQUIRED);
+    $row = [];
+    foreach (PERSON_REQUIRED as $key) {
+        $row[$key] = (string)$item[$key];
+    }
+    $row['start_at'] = normalizeDatetime($row['start_at'], 'start_at');
+    $row['end_at'] = normalizeDatetime($row['end_at'], 'end_at');
+    return $row;
+}
+
 function handlePerson($table, $method)
 {
     if ($method === 'GET') {
@@ -76,14 +97,11 @@ function handlePerson($table, $method)
     if ($method === 'POST') {
         Auth::requirePermission('write');
         $body = Http::jsonBody();
-        requireKeys($body, PERSON_REQUIRED);
+        $row = toPersonRow($body);
         $data = [];
         foreach (PERSON_REQUIRED as $key) {
             $data[$key] = (string)$body[$key];
         }
-        $row = $data;
-        $row['start_at'] = normalizeDatetime($data['start_at'], 'start_at');
-        $row['end_at'] = normalizeDatetime($data['end_at'], 'end_at');
         db()->insertRows($table, [$row]);
         Http::send(201, 'ok', $data);
     }
@@ -124,6 +142,19 @@ function handleAccepted($method)
 
 try {
     $route = Http::route();
+
+    // 管理画面 (同一オリジンのみ。CORS は許可しない)
+    if ($route === 'admin' || strpos($route, 'admin/') === 0) {
+        Admin::handle(substr($route, strlen('admin/')) ?: '', $method);
+    }
+
+    // 受付アプリ等から呼ぶ API (別オリジンから呼ばれるため CORS を許可)
+    Http::cors((string)Config::get('cors_origin', '*'));
+    if ($method === 'OPTIONS') {
+        http_response_code(204);
+        exit;
+    }
+
     switch ($route) {
         case 'visitor':
         case 'badgeholder':

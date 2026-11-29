@@ -3,15 +3,19 @@ import cors from 'cors';
 import createPersonRouter from './routes/person';
 import accepted from './routes/accepted';
 import mail from './routes/mail';
+import admin, { adminConfigErrors } from './routes/admin';
 
 const app = express();
 app.use(express.json({ limit: '10mb' }));
-app.use(cors());
 
-app.use('/visitor', createPersonRouter('visitor'));
-app.use('/badgeholder', createPersonRouter('badgeholder'));
-app.use('/accepted', accepted);
-app.use('/mail', mail);
+// 受付アプリ等から呼ぶ API (別オリジンから呼ばれるため CORS を許可)
+app.use('/visitor', cors(), createPersonRouter('visitor'));
+app.use('/badgeholder', cors(), createPersonRouter('badgeholder'));
+app.use('/accepted', cors(), accepted);
+app.use('/mail', cors(), mail);
+
+// 管理画面 (同一オリジンのみ。CORS は許可しない)
+app.use('/admin', admin);
 
 // 未定義のパス
 app.use((req, res) => {
@@ -35,6 +39,9 @@ if (!process.env.WRITE_TOKEN && !process.env.READ_TOKEN) {
 } else if (!process.env.READ_TOKEN) {
   console.warn('[WARN] READ_TOKEN が未設定のため、参照・受付登録は認証なしでアクセスできます');
 }
+if (adminConfigErrors.length > 0) {
+  console.warn(`[WARN] 管理画面は無効です。未設定: ${adminConfigErrors.join(', ')}`);
+}
 
 const port = Number(process.env.PORT || 3000);
 app.listen(port, () => {
@@ -48,6 +55,7 @@ app.listen(port, () => {
       'GET  /accepted     (read)',
       'POST /accepted     (read)',
       'POST /mail         (write)',
+      'GET  /admin/       (管理画面: Discord ログイン)',
     ].join('\n'),
   );
 });

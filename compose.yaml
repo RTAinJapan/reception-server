@@ -19,6 +19,18 @@ services:
       - AWS_SECRET_ACCESS_KEY=
       # - AWS_REGION=ap-northeast-1
       # - MAIL_FROM=info@rtain.jp
+      # 管理画面(/admin/)。未設定の場合は管理画面のみ無効
+      - DISCORD_CLIENT_ID=
+      - DISCORD_CLIENT_SECRET=
+      # 例: https://example.com/admin/callback (Discord の OAuth2 Redirects にも登録する)
+      - DISCORD_REDIRECT_URI=
+      # 管理画面を使える Discord ユーザーID / ロールID (カンマ区切り)
+      - ADMIN_USER_IDS=
+      - ADMIN_ROLE_IDS=
+      # ロールを判定する Discord サーバー(ギルド)ID。ADMIN_ROLE_IDS を使う場合は必須
+      - DISCORD_GUILD_ID=
+      # セッション Cookie の署名用の秘密鍵 (16文字以上のランダムな文字列)
+      - SESSION_SECRET=
     volumes:
       - ./server/data:/app/data
     networks:

@@ -1,15 +1,14 @@
 import * as Express from 'express';
 import { requirePermission } from '../lib/auth';
 import { errorMessage, insert, selectAll } from '../lib/db';
-
-const REQUIRED_KEYS = ['name', 'category', 'start_at', 'end_at', 'identifier', 'code'] as const;
+import { PersonRow, PersonTable, toPersonRow } from '../lib/person';
 
 /**
  * 観客(visitor) / 名札持ち(badgeholder) 共通のルーター
  * - GET  / : 一覧取得 (read)
  * - POST / : 登録 (write)
  */
-const createPersonRouter = (table: 'visitor' | 'badgeholder') => {
+const createPersonRouter = (table: PersonTable) => {
   const router = Express.Router();
 
   router.get('/', requirePermission('read'), async (req, res) => {
@@ -23,17 +22,11 @@ const createPersonRouter = (table: 'visitor' | 'badgeholder') => {
   });
 
   router.post('/', requirePermission('write'), async (req, res) => {
-    const body = req.body || {};
-    // validation
-    for (const key of REQUIRED_KEYS) {
-      if (!body[key]) {
-        return res.status(400).send({ status: 'ng', data: `パラメータ未指定 ${key}` });
-      }
-    }
-
-    const data: Record<string, string> = {};
-    for (const key of REQUIRED_KEYS) {
-      data[key] = String(body[key]);
+    let data: PersonRow;
+    try {
+      data = toPersonRow(req.body || {});
+    } catch (e) {
+      return res.status(400).send({ status: 'ng', data: e.message });
     }
 
     try {

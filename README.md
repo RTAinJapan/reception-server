@@ -53,6 +53,52 @@ RTA in Japan の入場受付ツール [reception-app](https://github.com/RTAinJa
 { "name": "Rちゃん", "category": "観客 全日", "code": "入場コード" }
 ```
 
+## 管理画面 (`/admin/`)
+
+観客・名札持ちのデータを閲覧・JSONインポート・削除できるWeb画面。Node版・PHP版の両方で `/admin/` に表示される（画面のファイルは `admin/index.html`）。
+
+- Discord アカウントでログインし、`ADMIN_USER_IDS` に含まれるユーザー、または `ADMIN_ROLE_IDS` のロールを持つユーザーのみ利用できる
+- ロールはログイン時に判定する。ロールを外しても、ログイン済みのセッションは有効期限（既定12時間）まで使える
+- インポートする JSON は、各カラムをキーに持つオブジェクトの配列
+
+  ```json
+  [
+    {
+      "name": "Rちゃん",
+      "category": "観客 全日",
+      "start_at": "2026/12/26 00:00:00",
+      "end_at": "2026/12/31 23:59:59",
+      "identifier": "user-0001",
+      "code": "10abcdef0123456789"
+    }
+  ]
+  ```
+
+- 1件でも不正なデータがあれば何も登録しない。`code` が観客・名札持ちを通して重複する場合（登録済み・ファイル内）も不正として扱う（受付アプリは両方を合わせて `code` で照合するため）
+
+### 設定
+
+1. [Discord Developer Portal](https://discord.com/developers/applications) でアプリケーションを作成し、OAuth2 の Redirects に `https://<サーバー>/admin/callback` を登録する
+2. 以下を設定する（Node版は環境変数、PHP版は `config.php` の小文字のキー、または同名の環境変数）
+
+| 環境変数 | 内容 |
+| --- | --- |
+| `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` | Discord アプリケーションの Client ID / Client Secret |
+| `DISCORD_REDIRECT_URI` | 1 で登録したリダイレクト先。`https://` の場合は Cookie に Secure 属性を付ける |
+| `ADMIN_USER_IDS` | 管理画面を使える Discord ユーザーID（カンマ区切り） |
+| `ADMIN_ROLE_IDS` | 管理画面を使える Discord ロールID（カンマ区切り） |
+| `DISCORD_GUILD_ID` | ロールを判定する Discord サーバーID。`ADMIN_ROLE_IDS` を使う場合は必須 |
+| `SESSION_SECRET` | セッション Cookie の署名用の秘密鍵（16文字以上のランダムな文字列） |
+| `SESSION_TTL` | ログインの有効時間（秒、既定 43200） |
+
+`ADMIN_USER_IDS` と `ADMIN_ROLE_IDS` はどちらか一方だけでもよい。未設定の項目がある場合、管理画面のみ無効になる（受付用のAPIは動く）。
+
+`SESSION_SECRET` は例えば次のコマンドで作れる。
+
+```bash
+openssl rand -base64 32
+```
+
 ## Node版 (`server/`)
 
 ```bash
@@ -69,6 +115,7 @@ docker compose up -d --build
 | `AWS_REGION` | SES のリージョン (既定: `ap-northeast-1`) |
 | `MAIL_FROM` | メール送信元 (既定: `info@rtain.jp`) |
 | `PORT` | 待受ポート (既定: 3000) |
+| `DISCORD_CLIENT_ID` 他 | 管理画面の設定。[管理画面](#管理画面-admin) を参照 |
 
 DBは `sql/` のSQLで作成する。イメージはリリース時に `ghcr.io/rtainjapan/reception-server` へ公開される。
 
@@ -91,6 +138,7 @@ DB_ENDPOINT=http://localhost:3000 npm start
 2. `config.sample.php` を `config.php` にコピーしてトークン・DBを設定する
    (同名の環境変数 `READ_TOKEN` `WRITE_TOKEN` `DB_DSN` 等があればそちらが優先)
 3. `data/` ディレクトリにWebサーバーから書き込めるようにする (SQLite の場合)
+4. 管理画面を使う場合は、リポジトリ直下の `admin/` ディレクトリを `php/` の中にコピーしてアップロードする（`php/admin/index.html` になるように）
 
 テーブルは初回アクセス時に自動作成される(`db_auto_migrate`)。手動で作る場合は `php/sql/<driver>.sql` を使う。
 
@@ -99,6 +147,8 @@ APIのURLは以下のいずれでもアクセスできる。
 - `https://example.com/reception/visitor` (`.htaccess` の mod_rewrite が有効な場合)
 - `https://example.com/reception/index.php/visitor`
 - `https://example.com/reception/index.php?route=visitor`
+
+管理画面は `https://example.com/reception/admin/` または `https://example.com/reception/index.php/admin/` で開く（`?route=` 形式には対応しない）。
 
 ### 同時書き込みについて
 

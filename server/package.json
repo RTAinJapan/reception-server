@@ -16,8 +16,8 @@
     "build": "tsc",
     "watch": "tsc --watch",
     "lint": "oxlint src",
-    "format": "prettier --write src",
-    "format:check": "prettier --check src"
+    "format": "prettier --write src ../admin",
+    "format:check": "prettier --check src ../admin"
   },
   "license": "MIT",
   "engines": {

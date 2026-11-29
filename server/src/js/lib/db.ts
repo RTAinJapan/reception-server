@@ -24,6 +24,22 @@ export const insert = async (table: Table, data: object | object[]): Promise<voi
   await axios.post(`${endpoint()}/${table}`, data);
 };
 
+/** 指定したカラムのみ全件取得 */
+export const selectColumn = async (table: Table, column: string): Promise<string[]> => {
+  const res = await axios.get(`${endpoint()}/${table}`, { params: { select: column } });
+  return res.data.map((row: any) => row[column]);
+};
+
+/** id 指定で削除。削除件数を返す */
+export const deleteByIds = async (table: Table, ids: number[]): Promise<number> => {
+  if (ids.length === 0) return 0;
+  const res = await axios.delete(`${endpoint()}/${table}`, {
+    params: { id: `in.(${ids.join(',')})` },
+    headers: { Prefer: 'return=representation' },
+  });
+  return Array.isArray(res.data) ? res.data.length : 0;
+};
+
 /** axios のエラーからメッセージを取り出す */
 export const errorMessage = (e: any): string => {
   if (e?.response?.data) {
