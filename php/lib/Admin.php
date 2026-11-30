@@ -111,7 +111,7 @@ class Admin
                 exit;
             }
         }
-        self::message(500, '管理画面のファイル(admin/index.html)が見つかりません');
+        self::message(500, '管理画面のファイルが見つかりません。リポジトリの admin/index.html を、index.php と同じ階層の admin フォルダに置いてください（admin/index.html）');
     }
 
     private static function message($status, $text)

@@ -155,6 +155,21 @@ DB_ENDPOINT=http://localhost:3000 npm start
 3. `data/` ディレクトリにWebサーバーから書き込めるようにする (SQLite の場合)
 4. 管理画面を使う場合は、リポジトリ直下の `admin/` ディレクトリを `php/` の中にコピーしてアップロードする（`php/admin/index.html` になるように）
 
+   ```
+   (アップロード先)/
+   ├── admin/
+   │   └── index.html   ← リポジトリ直下の admin/index.html
+   ├── data/
+   ├── lib/
+   ├── sql/
+   ├── config.php
+   ├── index.php
+   └── .htaccess
+   ```
+
+   例えば `https://example.com/util/reception-server/index.php` に置いた場合、管理画面は `https://example.com/util/reception-server/index.php/admin/`、
+   Discord のリダイレクト先(`discord_redirect_uri`)は `https://example.com/util/reception-server/index.php/admin/callback` になる。
+
 テーブルは初回アクセス時に自動作成される(`db_auto_migrate`)。手動で作る場合は `php/sql/<driver>.sql` を使う。
 
 APIのURLは以下のいずれでもアクセスできる。
