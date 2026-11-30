@@ -220,6 +220,46 @@
       [hidden] {
         display: none !important;
       }
+      .badge {
+        display: inline-block;
+        padding: 1px 8px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .badge.done {
+        background: var(--ok-bg);
+        color: var(--ok-text);
+      }
+      .badge.none {
+        background: var(--bg);
+        color: var(--muted);
+        font-weight: normal;
+      }
+      th.sortable {
+        cursor: pointer;
+        user-select: none;
+      }
+      th.sortable:hover {
+        color: var(--primary);
+      }
+      .toolbar label {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      input[type='datetime-local'] {
+        font: inherit;
+        padding: 5px 6px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+      }
+      .hint {
+        margin: -4px 0 12px;
+        font-size: 12px;
+      }
       .problems {
         margin-bottom: 12px;
       }
@@ -292,39 +332,41 @@
         <div class="tabs" role="tablist">
           <button role="tab" data-table="visitor" aria-selected="true">観客 <span class="muted" data-count="visitor"></span></button>
           <button role="tab" data-table="badgeholder" aria-selected="false">名札持ち <span class="muted" data-count="badgeholder"></span></button>
+          <button role="tab" data-table="accepted" aria-selected="false">受付履歴 <span class="muted" data-count="accepted"></span></button>
         </div>
 
         <div id="notice" class="notice" hidden></div>
 
         <div class="toolbar">
           <input id="search" type="search" placeholder="名前・コード・識別子で検索" />
-          <select id="category">
+          <select id="category" aria-label="カテゴリ">
             <option value="">すべてのカテゴリ</option>
+          </select>
+          <select id="status" data-for="person" aria-label="受付状況">
+            <option value="">受付状況: すべて</option>
+            <option value="done">受付済み</option>
+            <option value="none">未受付</option>
+          </select>
+          <label data-for="accepted"
+            >受付時刻 <input id="from" type="datetime-local" aria-label="受付時刻(から)" /> 〜 <input id="to" type="datetime-local" aria-label="受付時刻(まで)"
+          /></label>
+          <select id="sort" data-for="accepted" aria-label="並び順">
+            <option value="desc">新しい順</option>
+            <option value="asc">古い順</option>
           </select>
           <span id="shown" class="muted"></span>
           <span class="spacer"></span>
           <button id="reload">再読み込み</button>
           <button id="delete-selected" class="danger" disabled>選択した項目を削除</button>
-          <button id="import" class="primary">JSON インポート</button>
+          <button id="import" class="primary" data-for="person">JSON インポート</button>
           <input id="file" type="file" accept=".json,application/json" hidden />
         </div>
+        <p class="hint muted" data-for="accepted">テスト期間の受付を消すには、受付時刻で期間を絞り込み、左上のチェックで表示中をすべて選択してから削除してください。</p>
 
         <div class="table-wrap">
           <table>
             <thead>
-              <tr>
-                <th>
-                  <input id="select-all" type="checkbox" aria-label="すべて選択" />
-                </th>
-                <th>ID</th>
-                <th>名前</th>
-                <th>カテゴリ</th>
-                <th>有効期限 開始</th>
-                <th>有効期限 終了</th>
-                <th>識別子</th>
-                <th>コード</th>
-                <th></th>
-              </tr>
+              <tr id="head"></tr>
             </thead>
             <tbody id="rows"></tbody>
           </table>
@@ -409,7 +451,9 @@
       const $ = (id) => document.getElementById(id);
       const state = {
         table: 'visitor',
-        data: { visitor: [], badgeholder: [] },
+        data: { visitor: [], badgeholder: [], accepted: [] },
+        acceptedByCode: new Map(),
+        personByCode: new Map(),
         selected: new Set(),
         pending: null,
       };
@@ -438,6 +482,7 @@
           const error = new Error((json && json.data) || `HTTP ${res.status}`);
           error.status = res.status;
           error.body = json;
+          error.notJson = !json;
           throw error;
         }
         return json.data;
@@ -460,14 +505,67 @@
       };
 
       // ---------- 一覧 ----------
+      const TAB_LABELS = { ...LABELS, accepted: '受付履歴' };
+      const isPerson = () => state.table !== 'accepted';
+
+      /** 受付時刻の表示 (小数秒は省く) */
+      const formatTime = (value) => formatDate(value).replace(/\.\d+$/, '');
+
+      /** code → 受付時刻の一覧(古い順) / code → 登録データ */
+      const buildIndex = () => {
+        const accepted = new Map();
+        for (const row of state.data.accepted) {
+          if (!accepted.has(row.code)) accepted.set(row.code, []);
+          accepted.get(row.code).push(row.timestamp);
+        }
+        for (const list of accepted.values()) list.sort();
+        const persons = new Map();
+        for (const table of Object.keys(LABELS)) {
+          for (const row of state.data[table]) {
+            if (!persons.has(row.code)) persons.set(row.code, { table, row });
+          }
+        }
+        state.acceptedByCode = accepted;
+        state.personByCode = persons;
+      };
+
       const filtered = () => {
         const q = $('search').value.trim().toLowerCase();
         const category = $('category').value;
-        return state.data[state.table].filter((row) => {
-          if (category && row.category !== category) return false;
-          if (!q) return true;
-          return [row.name, row.code, row.identifier, row.category].some((v) => String(v).toLowerCase().includes(q));
-        });
+        const match = (values) =>
+          !q ||
+          values.some((v) =>
+            String(v ?? '')
+              .toLowerCase()
+              .includes(q),
+          );
+
+        if (isPerson()) {
+          const status = $('status').value;
+          return state.data[state.table].filter((row) => {
+            if (category && row.category !== category) return false;
+            const done = state.acceptedByCode.has(row.code);
+            if (status === 'done' && !done) return false;
+            if (status === 'none' && done) return false;
+            return match([row.name, row.code, row.identifier, row.category]);
+          });
+        }
+
+        // 受付履歴
+        const from = $('from').value;
+        const to = $('to').value;
+        const order = $('sort').value === 'asc' ? 1 : -1;
+        return state.data.accepted
+          .filter((row) => {
+            if (category && row.category !== category) return false;
+            // datetime-local は分単位 (YYYY-MM-DDTHH:mm)。受付時刻の先頭16文字と比べる
+            const minute = String(row.timestamp).slice(0, 16);
+            if (from && minute < from) return false;
+            if (to && minute > to) return false;
+            const person = state.personByCode.get(row.code);
+            return match([row.name, row.code, row.category, person && person.row.identifier]);
+          })
+          .sort((a, b) => (a.timestamp < b.timestamp ? -order : a.timestamp > b.timestamp ? order : (a.id - b.id) * order));
       };
 
       const renderCategories = () => {
@@ -478,18 +576,66 @@
         select.value = categories.includes(current) ? current : '';
       };
 
+      const renderHead = () => {
+        const selectAll = el('input', { type: 'checkbox', id: 'select-all' });
+        selectAll.setAttribute('aria-label', '表示中をすべて選択');
+        selectAll.addEventListener('change', () => {
+          for (const row of filtered()) {
+            if (selectAll.checked) state.selected.add(row.id);
+            else state.selected.delete(row.id);
+          }
+          render();
+        });
+        const th = (text) => el('th', { textContent: text });
+        let columns;
+        if (isPerson()) {
+          columns = ['ID', '名前', 'カテゴリ', '受付', '有効期限 開始', '有効期限 終了', '識別子', 'コード'].map(th);
+        } else {
+          const time = el('th', { className: 'sortable', textContent: `受付時刻 ${$('sort').value === 'asc' ? '▲' : '▼'}`, title: 'クリックで並び順を切り替え' });
+          time.addEventListener('click', () => {
+            $('sort').value = $('sort').value === 'asc' ? 'desc' : 'asc';
+            renderHead();
+            render();
+          });
+          columns = [th('ID'), time, th('名前'), th('カテゴリ'), th('コード'), th('登録データ')];
+        }
+        $('head').replaceChildren(el('th', {}, [selectAll]), ...columns, el('th'));
+      };
+
+      /** 観客・名札持ちの「受付」欄 */
+      const acceptCell = (row) => {
+        const times = state.acceptedByCode.get(row.code);
+        if (!times) return el('td', {}, [el('span', { className: 'badge none', textContent: '未受付' })]);
+        const latest = times[times.length - 1];
+        return el('td', { title: times.map(formatTime).join('\n') }, [
+          el('span', { className: 'badge done', textContent: '受付済み' }),
+          ' ',
+          el('span', { className: 'muted', textContent: formatTime(latest) + (times.length > 1 ? `（計 ${times.length} 回）` : '') }),
+        ]);
+      };
+
+      /** 受付履歴の「登録データ」欄 */
+      const personCell = (row) => {
+        const person = state.personByCode.get(row.code);
+        if (!person) return el('td', { className: 'muted', textContent: '未登録のコード' });
+        return el('td', { textContent: `${LABELS[person.table]} ID ${person.row.id}` });
+      };
+
       const render = () => {
-        for (const table of Object.keys(LABELS)) {
+        for (const table of Object.keys(TAB_LABELS)) {
           document.querySelector(`[data-count="${table}"]`).textContent = `(${state.data[table].length})`;
         }
         const rows = filtered();
-        $('shown').textContent = `${rows.length} 件表示`;
+        if (isPerson()) {
+          const done = rows.filter((row) => state.acceptedByCode.has(row.code)).length;
+          $('shown').textContent = `${rows.length} 件表示（受付済み ${done} / 未受付 ${rows.length - done}）`;
+        } else {
+          $('shown').textContent = `${rows.length} 件表示`;
+        }
+        const columnCount = $('head').children.length;
         const fragment = document.createDocumentFragment();
         for (const row of rows) {
-          const checkbox = el('input', {
-            type: 'checkbox',
-            checked: state.selected.has(row.id),
-          });
+          const checkbox = el('input', { type: 'checkbox', checked: state.selected.has(row.id) });
           checkbox.setAttribute('aria-label', `${row.name} を選択`);
           checkbox.addEventListener('change', () => {
             if (checkbox.checked) state.selected.add(row.id);
@@ -497,34 +643,34 @@
             tr.classList.toggle('selected', checkbox.checked);
             updateSelection();
           });
-          const del = el('button', {
-            className: 'danger',
-            textContent: '削除',
-          });
-          del.addEventListener('click', () => remove([row.id], `「${row.name}」(${row.code})`));
-          const tr = el('tr', { className: state.selected.has(row.id) ? 'selected' : '' }, [
-            el('td', {}, [checkbox]),
-            el('td', { textContent: row.id }),
-            el('td', { textContent: row.name }),
-            el('td', { textContent: row.category }),
-            el('td', { textContent: formatDate(row.start_at) }),
-            el('td', { textContent: formatDate(row.end_at) }),
-            el('td', { textContent: row.identifier }),
-            el('td', { className: 'code', textContent: row.code }),
-            el('td', {}, [del]),
-          ]);
+          const del = el('button', { className: 'danger', textContent: '削除' });
+          const label = isPerson() ? `「${row.name}」(${row.code})` : `「${row.name}」の ${formatTime(row.timestamp)} の受付`;
+          del.addEventListener('click', () => remove([row.id], label));
+
+          const cells = isPerson()
+            ? [
+                el('td', { textContent: row.id }),
+                el('td', { textContent: row.name }),
+                el('td', { textContent: row.category }),
+                acceptCell(row),
+                el('td', { textContent: formatDate(row.start_at) }),
+                el('td', { textContent: formatDate(row.end_at) }),
+                el('td', { textContent: row.identifier }),
+                el('td', { className: 'code', textContent: row.code }),
+              ]
+            : [
+                el('td', { textContent: row.id }),
+                el('td', { textContent: formatTime(row.timestamp) }),
+                el('td', { textContent: row.name }),
+                el('td', { textContent: row.category }),
+                el('td', { className: 'code', textContent: row.code }),
+                personCell(row),
+              ];
+          const tr = el('tr', { className: state.selected.has(row.id) ? 'selected' : '' }, [el('td', {}, [checkbox]), ...cells, el('td', {}, [del])]);
           fragment.append(tr);
         }
         if (rows.length === 0) {
-          fragment.append(
-            el('tr', {}, [
-              el('td', {
-                colSpan: 9,
-                className: 'muted',
-                textContent: 'データがありません',
-              }),
-            ]),
-          );
+          fragment.append(el('tr', {}, [el('td', { colSpan: columnCount, className: 'muted', textContent: 'データがありません' })]));
         }
         $('rows').replaceChildren(fragment);
         updateSelection();
@@ -540,11 +686,13 @@
       };
 
       const load = async () => {
-        const [visitor, badgeholder] = await Promise.all([api('visitor'), api('badgeholder')]);
-        state.data = { visitor, badgeholder };
+        const [visitor, badgeholder, accepted] = await Promise.all([api('visitor'), api('badgeholder'), api('accepted')]);
+        state.data = { visitor, badgeholder, accepted };
+        buildIndex();
         const ids = new Set(state.data[state.table].map((row) => row.id));
         state.selected = new Set([...state.selected].filter((id) => ids.has(id)));
         renderCategories();
+        renderHead();
         render();
       };
 
@@ -562,19 +710,24 @@
         for (const tab of document.querySelectorAll('[role=tab]')) {
           tab.setAttribute('aria-selected', String(tab.dataset.table === table));
         }
+        for (const node of document.querySelectorAll('[data-for]')) {
+          node.hidden = node.dataset.for !== (isPerson() ? 'person' : 'accepted');
+        }
         $('search').value = '';
+        $('search').placeholder = isPerson() ? '名前・コード・識別子で検索' : '名前・コードで検索';
         notice('', '');
         renderCategories();
+        renderHead();
         render();
       };
 
       // ---------- 削除 ----------
       const remove = async (ids, label) => {
-        if (!confirm(`${LABELS[state.table]}の${label}を削除します。よろしいですか？\nこの操作は取り消せません。`)) return;
+        if (!confirm(`${TAB_LABELS[state.table]}の${label}を削除します。よろしいですか？\nこの操作は取り消せません。`)) return;
         try {
           const result = await api(`${state.table}/delete`, { body: { ids } });
           for (const id of ids) state.selected.delete(id);
-          notice('ok', `${result.count} 件削除しました`);
+          notice('ok', `${TAB_LABELS[state.table]}を ${result.count} 件削除しました`);
           await load();
         } catch (e) {
           handleError(e);
@@ -825,7 +978,11 @@
           await load();
         } catch (e) {
           if (e.status === 401) showLogin('');
-          else showLogin(e.message);
+          else if ((e.status === 404 || e.notJson) && !location.pathname.includes('/index.php/')) {
+            // mod_rewrite が使えないサーバーで admin/ を直接開いた場合
+            const url = location.pathname.replace(/admin\/?$/, 'index.php/admin/');
+            showLogin(`管理画面の API に接続できません。${url} から開いてください。`);
+          } else showLogin(e.message);
         }
       };
 
@@ -839,14 +996,17 @@
         notice('', '');
         load().catch(handleError);
       });
-      $('select-all').addEventListener('change', () => {
-        const visible = filtered();
-        for (const row of visible) {
-          if ($('select-all').checked) state.selected.add(row.id);
-          else state.selected.delete(row.id);
-        }
+      $('status').addEventListener('change', render);
+      $('from').addEventListener('change', render);
+      $('to').addEventListener('change', render);
+      $('sort').addEventListener('change', () => {
+        renderHead();
         render();
       });
+      // 初期表示は観客タブ
+      for (const node of document.querySelectorAll('[data-for]')) {
+        node.hidden = node.dataset.for !== 'person';
+      }
       $('delete-selected').addEventListener('click', () => remove([...state.selected], `選択した ${state.selected.size} 件`));
       $('import').addEventListener('click', () => $('file').click());
       $('file').addEventListener('change', () => {

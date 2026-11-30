@@ -13,9 +13,9 @@ import { PERSON_TABLES, PersonRow, PersonTable, isPersonTable, validatePersonRow
  * - GET  /admin/callback           Discord からのリダイレクト先
  * - POST /admin/api/logout         ログアウト
  * - GET  /admin/api/me             ログイン中のユーザー
- * - GET  /admin/api/:table         一覧 (visitor | badgeholder)
- * - POST /admin/api/:table/import  JSON インポート(配列)。?dry_run=1 で検証のみ
- * - POST /admin/api/:table/delete  削除 { ids: number[] }
+ * - GET  /admin/api/:table         一覧 (visitor | badgeholder | accepted)
+ * - POST /admin/api/:table/import  JSON インポート(配列)。?dry_run=1 で検証のみ (visitor | badgeholder)
+ * - POST /admin/api/:table/delete  削除 { ids: number[] } (visitor | badgeholder | accepted)
  */
 
 /** 書き込み API で要求するヘッダ(CSRF 対策。クロスオリジンからは preflight で弾かれる) */
@@ -133,9 +133,12 @@ api.get('/me', (req, res) => {
   return res.send({ status: 'ok', data: { id: session.id, name: session.name } });
 });
 
+/** 一覧・削除ができるテーブル(受付履歴を含む) */
+const isListTable = (table: string): table is PersonTable | 'accepted' => isPersonTable(table) || table === 'accepted';
+
 api.get('/:table', async (req, res) => {
   const table = req.params.table;
-  if (!isPersonTable(table)) return res.status(404).send({ status: 'ng', data: 'not found' });
+  if (!isListTable(table)) return res.status(404).send({ status: 'ng', data: 'not found' });
   try {
     return res.send({ status: 'ok', data: await selectAll(table) });
   } catch (e) {
@@ -236,7 +239,7 @@ api.post('/:table/import', async (req, res) => {
 
 api.post('/:table/delete', async (req, res) => {
   const table = req.params.table;
-  if (!isPersonTable(table)) return res.status(404).send({ status: 'ng', data: 'not found' });
+  if (!isListTable(table)) return res.status(404).send({ status: 'ng', data: 'not found' });
 
   const ids = req.body?.ids;
   if (!Array.isArray(ids) || ids.length === 0 || !ids.every((id) => Number.isSafeInteger(id) && id > 0)) {

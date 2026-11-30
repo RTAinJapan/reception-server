@@ -32,12 +32,16 @@ export const selectColumns = async <T = Record<string, any>>(table: Table, colum
 
 /** id 指定で削除。削除件数を返す */
 export const deleteByIds = async (table: Table, ids: number[]): Promise<number> => {
-  if (ids.length === 0) return 0;
-  const res = await axios.delete(`${endpoint()}/${table}`, {
-    params: { id: `in.(${ids.join(',')})` },
-    headers: { Prefer: 'return=representation' },
-  });
-  return Array.isArray(res.data) ? res.data.length : 0;
+  let count = 0;
+  // URL が長くなりすぎないよう分割する
+  for (let i = 0; i < ids.length; i += 500) {
+    const res = await axios.delete(`${endpoint()}/${table}`, {
+      params: { id: `in.(${ids.slice(i, i + 500).join(',')})` },
+      headers: { Prefer: 'return=representation' },
+    });
+    count += Array.isArray(res.data) ? res.data.length : 0;
+  }
+  return count;
 };
 
 /** axios のエラーからメッセージを取り出す */

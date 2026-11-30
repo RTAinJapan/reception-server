@@ -48,16 +48,33 @@ class Http
     public static function route()
     {
         if (isset($_GET['route']) && $_GET['route'] !== '') {
-            $path = $_GET['route'];
-        } elseif (isset($_SERVER['PATH_INFO']) && $_SERVER['PATH_INFO'] !== '') {
-            $path = $_SERVER['PATH_INFO'];
-        } else {
-            $uri = parse_url(isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '/', PHP_URL_PATH);
+            return trim($_GET['route'], '/');
+        }
+
+        // 実行中のスクリプトが index.php か。
+        // PHP 組み込みサーバー(php -S)では、admin/ フォルダがあると /admin/... が admin/index.html 宛てと解釈され、
+        // SCRIPT_NAME や PATH_INFO が index.php を基準にしなくなるため区別する
+        $index = realpath(__DIR__ . '/../index.php');
+        $script = isset($_SERVER['SCRIPT_FILENAME']) ? realpath($_SERVER['SCRIPT_FILENAME']) : false;
+        $isIndex = $script !== false && $script === $index;
+
+        if ($isIndex && isset($_SERVER['PATH_INFO']) && $_SERVER['PATH_INFO'] !== '') {
+            return trim($_SERVER['PATH_INFO'], '/');
+        }
+
+        $uri = (string)parse_url(isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '/', PHP_URL_PATH);
+        if ($isIndex) {
+            // index.php のあるディレクトリの URL
             $base = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/');
-            $path = ($base !== '' && strpos($uri, $base) === 0) ? substr($uri, strlen($base)) : $uri;
-            if (strpos($path, '/index.php') === 0) {
-                $path = substr($path, strlen('/index.php'));
-            }
+        } else {
+            // ドキュメントルートから index.php のディレクトリまでの相対パス
+            $root = isset($_SERVER['DOCUMENT_ROOT']) ? realpath($_SERVER['DOCUMENT_ROOT']) : false;
+            $dir = dirname($index);
+            $base = ($root !== false && strpos($dir, $root) === 0) ? rtrim(str_replace('\\', '/', substr($dir, strlen($root))), '/') : '';
+        }
+        $path = ($base !== '' && strpos($uri, $base) === 0) ? substr($uri, strlen($base)) : $uri;
+        if (strpos($path, '/index.php') === 0) {
+            $path = substr($path, strlen('/index.php'));
         }
         return trim($path, '/');
     }

@@ -8,9 +8,9 @@
  * GET  admin/callback           Discord からのリダイレクト先
  * POST admin/api/logout         ログアウト
  * GET  admin/api/me             ログイン中のユーザー
- * GET  admin/api/{table}        一覧 (visitor | badgeholder)
+ * GET  admin/api/{table}        一覧 (visitor | badgeholder | accepted)
  * POST admin/api/{table}/import JSON インポート(配列)。?dry_run=1 で検証のみ
- * POST admin/api/{table}/delete 削除 { ids: number[] }
+ * POST admin/api/{table}/delete 削除 { ids: number[] } (visitor | badgeholder | accepted)
  *
  * セッションは署名付き Cookie (HMAC-SHA256) で、サーバー側に状態を持たない。
  */
@@ -227,14 +227,19 @@ class Admin
         $parts = explode('/', $path);
         $table = $parts[0];
         $action = isset($parts[1]) ? $parts[1] : '';
-        if (!in_array($table, self::TABLES, true) || count($parts) > 2) {
+        // 受付履歴(accepted)は一覧と削除のみ
+        $isPerson = in_array($table, self::TABLES, true);
+        if ((!$isPerson && $table !== 'accepted') || count($parts) > 2) {
             throw new HttpError(404, 'not found');
         }
 
         if ($action === '' && $method === 'GET') {
-            Http::send(200, 'ok', db()->selectAll($table, PERSON_COLUMNS, ['start_at', 'end_at']));
+            if ($isPerson) {
+                Http::send(200, 'ok', db()->selectAll($table, PERSON_COLUMNS, ['start_at', 'end_at']));
+            }
+            Http::send(200, 'ok', db()->selectAll('accepted', ACCEPTED_COLUMNS, ['timestamp']));
         }
-        if ($action === 'import' && $method === 'POST') {
+        if ($action === 'import' && $method === 'POST' && $isPerson) {
             self::import($table, $session);
         }
         if ($action === 'delete' && $method === 'POST') {

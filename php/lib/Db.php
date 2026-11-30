@@ -120,11 +120,17 @@ class Db
         if (count($ids) === 0) {
             return 0;
         }
-        $sql = 'DELETE FROM ' . $this->q($table) . ' WHERE ' . $this->q('id') . ' IN (' . implode(', ', array_fill(0, count($ids), '?')) . ')';
-        return $this->transaction(function (PDO $pdo) use ($sql, $ids) {
-            $stmt = $pdo->prepare($sql);
-            $stmt->execute(array_values(array_map('intval', $ids)));
-            return $stmt->rowCount();
+        $table = $this->q($table);
+        $id = $this->q('id');
+        return $this->transaction(function (PDO $pdo) use ($table, $id, $ids) {
+            $count = 0;
+            // SQLite のプレースホルダ数の上限(古い版では 999)を超えないよう分割する
+            foreach (array_chunk(array_values(array_map('intval', $ids)), 500) as $chunk) {
+                $stmt = $pdo->prepare("DELETE FROM {$table} WHERE {$id} IN (" . implode(', ', array_fill(0, count($chunk), '?')) . ')');
+                $stmt->execute($chunk);
+                $count += $stmt->rowCount();
+            }
+            return $count;
         });
     }
 
