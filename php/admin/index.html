@@ -1079,13 +1079,10 @@
       };
 
       // ---------- 1件追加 ----------
-      /**
-       * 'YYYY-MM-DDTHH:mm' → 'YYYY-MM-DD HH:mm:ss'
-       * 終了日時は分の最後まで有効にするため 59 秒にする(23:59 → 23:59:59)
-       */
-      const fromLocalInput = (value, isEnd) => {
+      /** 'YYYY-MM-DDTHH:mm' → 'YYYY-MM-DD HH:mm:ss' */
+      const fromLocalInput = (value) => {
         const v = value.replace('T', ' ');
-        return v.length === 16 ? `${v}:${isEnd ? '59' : '00'}` : v;
+        return v.length === 16 ? `${v}:00` : v;
       };
 
       /** 入場コードを生成する(従来の GAS と同じ '10' + UUID(ハイフンなし)) */
@@ -1133,7 +1130,7 @@
         for (const key of KEYS) {
           const value = addField(key).value.trim();
           if (!value) errors[key] = '入力してください';
-          row[key] = key === 'start_at' || key === 'end_at' ? fromLocalInput(value, key === 'end_at') : value;
+          row[key] = key === 'start_at' || key === 'end_at' ? fromLocalInput(value) : value;
         }
         if (!errors.start_at && !errors.end_at && row.start_at > row.end_at) {
           errors.end_at = '開始より後の日時にしてください';
