@@ -243,6 +243,50 @@
       th.sortable:hover {
         color: var(--primary);
       }
+      .form-grid {
+        display: grid;
+        grid-template-columns: max-content minmax(0, 1fr);
+        gap: 6px 12px;
+        align-items: center;
+      }
+      .form-grid > label {
+        font-weight: 600;
+      }
+      .form-grid .field {
+        display: flex;
+        gap: 6px;
+        min-width: 0;
+      }
+      .form-grid input[type='text'],
+      .form-grid input[type='datetime-local'] {
+        font: inherit;
+        padding: 6px 8px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        flex: 1;
+        min-width: 0;
+      }
+      .form-grid input[aria-invalid='true'] {
+        border-color: var(--danger);
+        outline: 1px solid var(--danger);
+      }
+      .form-grid .field-note,
+      .form-grid .field-error {
+        grid-column: 2;
+        font-size: 12px;
+        margin-top: -2px;
+      }
+      .form-grid .field-error {
+        color: var(--danger);
+      }
+      .form-grid .field-error:empty {
+        display: none;
+      }
+      #add-dialog {
+        max-width: min(560px, calc(100vw - 32px));
+      }
       .toolbar label {
         display: inline-flex;
         align-items: center;
@@ -358,6 +402,7 @@
           <span class="spacer"></span>
           <button id="reload">再読み込み</button>
           <button id="delete-selected" class="danger" disabled>選択した項目を削除</button>
+          <button id="add" data-for="person">1件追加</button>
           <button id="import" class="primary" data-for="person">JSON インポート</button>
           <input id="file" type="file" accept=".json,application/json" hidden />
         </div>
@@ -375,6 +420,53 @@
     </main>
 
     <!-- インポート確認 -->
+    <!-- 1件追加 -->
+    <dialog id="add-dialog">
+      <form id="add-form" novalidate>
+        <h2 id="add-title" style="margin-top: 0; font-size: 16px">1件追加</h2>
+        <div id="add-error" class="notice error" hidden></div>
+        <div class="form-grid">
+          <label for="add-name">名前</label>
+          <div class="field"><input id="add-name" name="name" type="text" autocomplete="off" /></div>
+          <div class="field-error" data-error="name"></div>
+
+          <label for="add-category">カテゴリ</label>
+          <div class="field"><input id="add-category" name="category" type="text" list="add-category-list" autocomplete="off" /></div>
+          <datalist id="add-category-list"></datalist>
+          <div class="field-error" data-error="category"></div>
+
+          <label for="add-start_at">有効期限 開始</label>
+          <div class="field"><input id="add-start_at" name="start_at" type="datetime-local" /></div>
+          <div class="field-error" data-error="start_at"></div>
+
+          <label for="add-end_at">有効期限 終了</label>
+          <div class="field"><input id="add-end_at" name="end_at" type="datetime-local" /></div>
+          <div class="field-error" data-error="end_at"></div>
+
+          <label for="add-identifier">識別子</label>
+          <div class="field">
+            <input id="add-identifier" name="identifier" type="text" autocomplete="off" />
+            <button type="button" id="add-identifier-from-code" title="コードと同じ値を入れる">コードと同じ</button>
+          </div>
+          <div class="field-note muted">人ごとに一意な値。名札持ちで同じ人の別の役職がある場合は同じ値にする</div>
+          <div class="field-error" data-error="identifier"></div>
+
+          <label for="add-code">コード</label>
+          <div class="field">
+            <input id="add-code" name="code" type="text" autocomplete="off" spellcheck="false" style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace" />
+            <button type="button" id="add-code-generate">自動生成</button>
+          </div>
+          <div class="field-note muted">QR コードの値。観客・名札持ちを通して重複できない</div>
+          <div class="field-error" data-error="code"></div>
+        </div>
+        <div class="actions">
+          <label style="margin-right: auto"><input id="add-continue" type="checkbox" /> 続けて登録する</label>
+          <button type="button" id="add-cancel">キャンセル</button>
+          <button type="submit" id="add-ok" class="primary">登録する</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="import-dialog">
       <h2 style="margin-top: 0; font-size: 16px">インポートの確認</h2>
       <p id="import-summary"></p>
@@ -986,6 +1078,120 @@
         }
       };
 
+      // ---------- 1件追加 ----------
+      /**
+       * 'YYYY-MM-DDTHH:mm' → 'YYYY-MM-DD HH:mm:ss'
+       * 終了日時は分の最後まで有効にするため 59 秒にする(23:59 → 23:59:59)
+       */
+      const fromLocalInput = (value, isEnd) => {
+        const v = value.replace('T', ' ');
+        return v.length === 16 ? `${v}:${isEnd ? '59' : '00'}` : v;
+      };
+
+      /** 入場コードを生成する(従来の GAS と同じ '10' + UUID(ハイフンなし)) */
+      const generateCode = () => {
+        const uuid = crypto.randomUUID
+          ? crypto.randomUUID()
+          : ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
+        return '10' + uuid.replace(/-/g, '');
+      };
+
+      const addField = (key) => $(`add-${key}`);
+
+      const setFieldErrors = (errors) => {
+        for (const key of KEYS) {
+          const message = errors[key] || '';
+          document.querySelector(`[data-error="${key}"]`).textContent = message;
+          addField(key).setAttribute('aria-invalid', String(!!message));
+        }
+      };
+
+      const setAddError = (message) => {
+        $('add-error').hidden = !message;
+        $('add-error').textContent = message || '';
+      };
+
+      const openAdd = () => {
+        $('add-title').textContent = `${LABELS[state.table]}を1件追加`;
+        // カテゴリの候補は登録済みのもの
+        const categories = [...new Set(state.data[state.table].map((row) => row.category))].sort();
+        $('add-category-list').replaceChildren(...categories.map((c) => el('option', { value: c })));
+        // 一覧でカテゴリを絞り込んでいればそれを初期値にする
+        if (!addField('category').value && $('category').value) addField('category').value = $('category').value;
+        setFieldErrors({});
+        setAddError('');
+        $('add-error').className = 'notice error';
+        $('add-ok').disabled = false;
+        $('add-dialog').showModal();
+        addField('name').focus();
+      };
+
+      /** 入力値を検証して登録用のデータにする。不正なら null */
+      const readAddForm = () => {
+        const row = {};
+        const errors = {};
+        for (const key of KEYS) {
+          const value = addField(key).value.trim();
+          if (!value) errors[key] = '入力してください';
+          row[key] = key === 'start_at' || key === 'end_at' ? fromLocalInput(value, key === 'end_at') : value;
+        }
+        if (!errors.start_at && !errors.end_at && row.start_at > row.end_at) {
+          errors.end_at = '開始より後の日時にしてください';
+        }
+        setFieldErrors(errors);
+        const first = KEYS.find((key) => errors[key]);
+        if (first) {
+          addField(first).focus();
+          return null;
+        }
+        return row;
+      };
+
+      const submitAdd = async (event) => {
+        event.preventDefault();
+        setAddError('');
+        const row = readAddForm();
+        if (!row) return;
+        $('add-ok').disabled = true;
+        try {
+          // インポートと同じ API で1件登録する(重複チェック等も同じ)
+          await api(`${state.table}/import`, { body: [row] });
+          notice('ok', `${LABELS[state.table]}「${row.name}」を登録しました（コード: ${row.code}）`);
+          await load();
+          if ($('add-continue').checked) {
+            // カテゴリ・有効期限は残し、人ごとの項目だけ空にする
+            for (const key of ['name', 'identifier', 'code']) addField(key).value = '';
+            setAddError(`「${row.name}」を登録しました。続けて入力できます。`);
+            $('add-error').className = 'notice ok';
+            addField('name').focus();
+          } else {
+            $('add-form').reset();
+            $('add-dialog').close();
+          }
+        } catch (e) {
+          if (e.status === 401) {
+            $('add-dialog').close();
+            handleError(e);
+            return;
+          }
+          $('add-error').className = 'notice error';
+          const problems = (e.body && Array.isArray(e.body.errors) && e.body.errors) || [];
+          if (problems.length > 0) {
+            // サーバー側の検証結果(重複など)を該当する項目に表示する
+            const errors = {};
+            for (const problem of problems) {
+              if (problem.field && !errors[problem.field]) errors[problem.field] = problemMessage(problem);
+            }
+            setFieldErrors(errors);
+            setAddError('登録できませんでした。入力内容を確認してください。');
+          } else {
+            setAddError(e.message);
+          }
+        } finally {
+          $('add-ok').disabled = false;
+        }
+      };
+
       // ---------- イベント ----------
       for (const tab of document.querySelectorAll('[role=tab]')) {
         tab.addEventListener('click', () => switchTable(tab.dataset.table));
@@ -1009,6 +1215,16 @@
       }
       $('delete-selected').addEventListener('click', () => remove([...state.selected], `選択した ${state.selected.size} 件`));
       $('import').addEventListener('click', () => $('file').click());
+      $('add').addEventListener('click', openAdd);
+      $('add-form').addEventListener('submit', submitAdd);
+      $('add-cancel').addEventListener('click', () => $('add-dialog').close());
+      $('add-code-generate').addEventListener('click', () => {
+        addField('code').value = generateCode();
+        setFieldErrors({ ...Object.fromEntries(KEYS.map((key) => [key, document.querySelector(`[data-error="${key}"]`).textContent])), code: '' });
+      });
+      $('add-identifier-from-code').addEventListener('click', () => {
+        addField('identifier').value = addField('code').value;
+      });
       $('file').addEventListener('change', () => {
         const file = $('file').files[0];
         $('file').value = '';
