@@ -104,14 +104,14 @@ class Admin
             header('Location: ' . $path . '/', true, 301);
             exit;
         }
-        foreach ([__DIR__ . '/../admin/index.html', __DIR__ . '/../../admin/index.html'] as $file) {
+        foreach ([__DIR__ . '/../admin/index.html'] as $file) {
             if (is_file($file)) {
                 header('Content-Type: text/html; charset=utf-8');
                 readfile($file);
                 exit;
             }
         }
-        self::message(500, '管理画面のファイルが見つかりません。リポジトリの admin/index.html を、index.php と同じ階層の admin フォルダに置いてください（admin/index.html）');
+        self::message(500, '管理画面のファイルが見つかりません。php/admin/index.html を、index.php と同じ階層の admin フォルダに置いてください');
     }
 
     private static function message($status, $text)

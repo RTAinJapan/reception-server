@@ -31,9 +31,12 @@ const config: AdminConfig = loadAdminConfig();
 const errors = configErrors(config);
 const secure = config.redirectUri.startsWith('https://');
 
-/** 画面の HTML。リポジトリ直下の admin/index.html (Docker では /app/admin/index.html) */
+/**
+ * 画面の HTML。server/admin/index.html (Docker では /app/admin/index.html)
+ * php/admin/index.html と同じ内容にすること(CI でチェックしている)
+ */
 const findAdminHtml = () => {
-  const candidates = [process.env.ADMIN_HTML, path.resolve('admin/index.html'), path.resolve('../admin/index.html')];
+  const candidates = [process.env.ADMIN_HTML, path.resolve('admin/index.html')];
   return candidates.find((p) => p && fs.existsSync(p));
 };
 
@@ -55,7 +58,7 @@ router.get('/', (req, res) => {
     return res.redirect(301, `${req.baseUrl}/`);
   }
   const html = findAdminHtml();
-  if (!html) return message(res, 500, '管理画面のファイル(admin/index.html)が見つかりません');
+  if (!html) return message(res, 500, '管理画面のファイル(server/admin/index.html)が見つかりません');
   return res.sendFile(html);
 });
 

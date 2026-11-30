@@ -17,6 +17,6 @@ WORKDIR /app
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/build ./build
-COPY ./admin ./admin
+COPY --from=build /app/admin ./admin
 
 CMD [ "node", "build/js/index.js" ]

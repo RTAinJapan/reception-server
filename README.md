@@ -55,7 +55,9 @@ RTA in Japan の入場受付ツール [reception-app](https://github.com/RTAinJa
 
 ## 管理画面 (`/admin/`)
 
-観客・名札持ちのデータを閲覧・JSONインポート・削除できるWeb画面。Node版・PHP版の両方で `/admin/` に表示される（画面のファイルは `admin/index.html`）。
+観客・名札持ちのデータを閲覧・JSONインポート・削除できるWeb画面。Node版・PHP版の両方で `/admin/` に表示される。
+
+画面のファイルは `server/admin/index.html` と `php/admin/index.html` の2か所に同じものを置いている（それぞれのフォルダだけでデプロイできるようにするため）。編集したら `cd server && npm run sync:admin` で PHP 側にコピーすること。内容が異なると CI が失敗する。
 
 - Discord アカウントでログインし、`ADMIN_USER_IDS` に含まれるユーザー、または `ADMIN_ROLE_IDS` のロールを持つユーザーのみ利用できる
 - ロールはログイン時に判定する。ロールを外しても、ログイン済みのセッションは有効期限（既定12時間）まで使える
@@ -153,12 +155,12 @@ DB_ENDPOINT=http://localhost:3000 npm start
 2. `config.sample.php` を `config.php` にコピーしてトークン・DBを設定する
    (同名の環境変数 `READ_TOKEN` `WRITE_TOKEN` `DB_DSN` 等があればそちらが優先)
 3. `data/` ディレクトリにWebサーバーから書き込めるようにする (SQLite の場合)
-4. 管理画面を使う場合は、リポジトリ直下の `admin/` ディレクトリを `php/` の中にコピーしてアップロードする（`php/admin/index.html` になるように）
+4. `admin/` ディレクトリ（管理画面）も含めて `php/` の中身をすべてアップロードする
 
    ```
    (アップロード先)/
    ├── admin/
-   │   └── index.html   ← リポジトリ直下の admin/index.html
+   │   └── index.html
    ├── data/
    ├── lib/
    ├── sql/

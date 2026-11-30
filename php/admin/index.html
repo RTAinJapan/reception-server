@@ -48,9 +48,9 @@
         font-family:
           system-ui,
           -apple-system,
-          "Segoe UI",
-          "Hiragino Sans",
-          "Noto Sans JP",
+          'Segoe UI',
+          'Hiragino Sans',
+          'Noto Sans JP',
           sans-serif;
         font-size: 14px;
       }
@@ -98,7 +98,7 @@
         color: var(--danger);
         border-color: var(--danger);
       }
-      input[type="search"],
+      input[type='search'],
       select {
         font: inherit;
         padding: 6px 8px;
@@ -127,7 +127,7 @@
         background: none;
         padding: 8px 16px;
       }
-      .tabs button[aria-selected="true"] {
+      .tabs button[aria-selected='true'] {
         border-bottom-color: var(--primary);
         color: var(--primary);
         font-weight: 600;
@@ -290,31 +290,21 @@
       <!-- ログイン済み -->
       <section id="app" hidden>
         <div class="tabs" role="tablist">
-          <button role="tab" data-table="visitor" aria-selected="true">
-            観客 <span class="muted" data-count="visitor"></span>
-          </button>
-          <button role="tab" data-table="badgeholder" aria-selected="false">
-            名札持ち <span class="muted" data-count="badgeholder"></span>
-          </button>
+          <button role="tab" data-table="visitor" aria-selected="true">観客 <span class="muted" data-count="visitor"></span></button>
+          <button role="tab" data-table="badgeholder" aria-selected="false">名札持ち <span class="muted" data-count="badgeholder"></span></button>
         </div>
 
         <div id="notice" class="notice" hidden></div>
 
         <div class="toolbar">
-          <input
-            id="search"
-            type="search"
-            placeholder="名前・コード・識別子で検索"
-          />
+          <input id="search" type="search" placeholder="名前・コード・識別子で検索" />
           <select id="category">
             <option value="">すべてのカテゴリ</option>
           </select>
           <span id="shown" class="muted"></span>
           <span class="spacer"></span>
           <button id="reload">再読み込み</button>
-          <button id="delete-selected" class="danger" disabled>
-            選択した項目を削除
-          </button>
+          <button id="delete-selected" class="danger" disabled>選択した項目を削除</button>
           <button id="import" class="primary">JSON インポート</button>
           <input id="file" type="file" accept=".json,application/json" hidden />
         </div>
@@ -324,11 +314,7 @@
             <thead>
               <tr>
                 <th>
-                  <input
-                    id="select-all"
-                    type="checkbox"
-                    aria-label="すべて選択"
-                  />
+                  <input id="select-all" type="checkbox" aria-label="すべて選択" />
                 </th>
                 <th>ID</th>
                 <th>名前</th>
@@ -380,10 +366,7 @@
         <span>データ</span>
         <span id="preview-count" class="muted"></span>
         <span class="spacer"></span>
-        <label id="only-invalid-label" hidden
-          ><input id="only-invalid" type="checkbox" />
-          問題のある行のみ表示</label
-        >
+        <label id="only-invalid-label" hidden><input id="only-invalid" type="checkbox" /> 問題のある行のみ表示</label>
       </div>
       <div class="table-wrap">
         <table>
@@ -408,31 +391,24 @@
     </dialog>
 
     <script>
-      "use strict";
+      'use strict';
 
-      const KEYS = [
-        "name",
-        "category",
-        "start_at",
-        "end_at",
-        "identifier",
-        "code",
-      ];
-      const LABELS = { visitor: "観客", badgeholder: "名札持ち" };
+      const KEYS = ['name', 'category', 'start_at', 'end_at', 'identifier', 'code'];
+      const LABELS = { visitor: '観客', badgeholder: '名札持ち' };
       const SAMPLE = [
         {
-          name: "Rちゃん",
-          category: "観客 全日",
-          start_at: "2026/12/26 00:00:00",
-          end_at: "2026/12/31 23:59:59",
-          identifier: "user-0001",
-          code: "10abcdef0123456789",
+          name: 'Rちゃん',
+          category: '観客 全日',
+          start_at: '2026/12/26 00:00:00',
+          end_at: '2026/12/31 23:59:59',
+          identifier: 'user-0001',
+          code: '10abcdef0123456789',
         },
       ];
 
       const $ = (id) => document.getElementById(id);
       const state = {
-        table: "visitor",
+        table: 'visitor',
         data: { visitor: [], badgeholder: [] },
         selected: new Set(),
         pending: null,
@@ -440,25 +416,25 @@
 
       /** API 呼び出し。失敗時は Error を投げる */
       const api = async (path, options = {}) => {
-        const init = { credentials: "same-origin", headers: {} };
+        const init = { credentials: 'same-origin', headers: {} };
         if (options.body !== undefined) {
-          init.method = "POST";
-          init.headers["Content-Type"] = "application/json";
-          init.headers["X-Requested-With"] = "reception-admin";
+          init.method = 'POST';
+          init.headers['Content-Type'] = 'application/json';
+          init.headers['X-Requested-With'] = 'reception-admin';
           init.body = JSON.stringify(options.body);
         }
         if (options.method) {
           init.method = options.method;
-          init.headers["X-Requested-With"] = "reception-admin";
+          init.headers['X-Requested-With'] = 'reception-admin';
         }
-        const res = await fetch("api/" + path, init);
+        const res = await fetch('api/' + path, init);
         let json = null;
         try {
           json = await res.json();
         } catch {
           // JSON 以外
         }
-        if (!res.ok || !json || json.status !== "ok") {
+        if (!res.ok || !json || json.status !== 'ok') {
           const error = new Error((json && json.data) || `HTTP ${res.status}`);
           error.status = res.status;
           error.body = json;
@@ -468,13 +444,13 @@
       };
 
       const notice = (type, text) => {
-        const el = $("notice");
-        el.className = "notice " + type;
+        const el = $('notice');
+        el.className = 'notice ' + type;
         el.textContent = text;
         el.hidden = !text;
       };
 
-      const formatDate = (value) => String(value || "").replace("T", " ");
+      const formatDate = (value) => String(value || '').replace('T', ' ');
 
       const el = (tag, props = {}, children = []) => {
         const node = document.createElement(tag);
@@ -485,156 +461,120 @@
 
       // ---------- 一覧 ----------
       const filtered = () => {
-        const q = $("search").value.trim().toLowerCase();
-        const category = $("category").value;
+        const q = $('search').value.trim().toLowerCase();
+        const category = $('category').value;
         return state.data[state.table].filter((row) => {
           if (category && row.category !== category) return false;
           if (!q) return true;
-          return [row.name, row.code, row.identifier, row.category].some((v) =>
-            String(v).toLowerCase().includes(q),
-          );
+          return [row.name, row.code, row.identifier, row.category].some((v) => String(v).toLowerCase().includes(q));
         });
       };
 
       const renderCategories = () => {
-        const select = $("category");
+        const select = $('category');
         const current = select.value;
-        const categories = [
-          ...new Set(state.data[state.table].map((row) => row.category)),
-        ].sort();
-        select.replaceChildren(
-          el("option", { value: "", textContent: "すべてのカテゴリ" }),
-          ...categories.map((c) => el("option", { value: c, textContent: c })),
-        );
-        select.value = categories.includes(current) ? current : "";
+        const categories = [...new Set(state.data[state.table].map((row) => row.category))].sort();
+        select.replaceChildren(el('option', { value: '', textContent: 'すべてのカテゴリ' }), ...categories.map((c) => el('option', { value: c, textContent: c })));
+        select.value = categories.includes(current) ? current : '';
       };
 
       const render = () => {
         for (const table of Object.keys(LABELS)) {
-          document.querySelector(`[data-count="${table}"]`).textContent =
-            `(${state.data[table].length})`;
+          document.querySelector(`[data-count="${table}"]`).textContent = `(${state.data[table].length})`;
         }
         const rows = filtered();
-        $("shown").textContent = `${rows.length} 件表示`;
+        $('shown').textContent = `${rows.length} 件表示`;
         const fragment = document.createDocumentFragment();
         for (const row of rows) {
-          const checkbox = el("input", {
-            type: "checkbox",
+          const checkbox = el('input', {
+            type: 'checkbox',
             checked: state.selected.has(row.id),
           });
-          checkbox.setAttribute("aria-label", `${row.name} を選択`);
-          checkbox.addEventListener("change", () => {
+          checkbox.setAttribute('aria-label', `${row.name} を選択`);
+          checkbox.addEventListener('change', () => {
             if (checkbox.checked) state.selected.add(row.id);
             else state.selected.delete(row.id);
-            tr.classList.toggle("selected", checkbox.checked);
+            tr.classList.toggle('selected', checkbox.checked);
             updateSelection();
           });
-          const del = el("button", {
-            className: "danger",
-            textContent: "削除",
+          const del = el('button', {
+            className: 'danger',
+            textContent: '削除',
           });
-          del.addEventListener("click", () =>
-            remove([row.id], `「${row.name}」(${row.code})`),
-          );
-          const tr = el(
-            "tr",
-            { className: state.selected.has(row.id) ? "selected" : "" },
-            [
-              el("td", {}, [checkbox]),
-              el("td", { textContent: row.id }),
-              el("td", { textContent: row.name }),
-              el("td", { textContent: row.category }),
-              el("td", { textContent: formatDate(row.start_at) }),
-              el("td", { textContent: formatDate(row.end_at) }),
-              el("td", { textContent: row.identifier }),
-              el("td", { className: "code", textContent: row.code }),
-              el("td", {}, [del]),
-            ],
-          );
+          del.addEventListener('click', () => remove([row.id], `「${row.name}」(${row.code})`));
+          const tr = el('tr', { className: state.selected.has(row.id) ? 'selected' : '' }, [
+            el('td', {}, [checkbox]),
+            el('td', { textContent: row.id }),
+            el('td', { textContent: row.name }),
+            el('td', { textContent: row.category }),
+            el('td', { textContent: formatDate(row.start_at) }),
+            el('td', { textContent: formatDate(row.end_at) }),
+            el('td', { textContent: row.identifier }),
+            el('td', { className: 'code', textContent: row.code }),
+            el('td', {}, [del]),
+          ]);
           fragment.append(tr);
         }
         if (rows.length === 0) {
           fragment.append(
-            el("tr", {}, [
-              el("td", {
+            el('tr', {}, [
+              el('td', {
                 colSpan: 9,
-                className: "muted",
-                textContent: "データがありません",
+                className: 'muted',
+                textContent: 'データがありません',
               }),
             ]),
           );
         }
-        $("rows").replaceChildren(fragment);
+        $('rows').replaceChildren(fragment);
         updateSelection();
       };
 
       const updateSelection = () => {
         const visible = filtered();
-        const selectedVisible = visible.filter((row) =>
-          state.selected.has(row.id),
-        ).length;
-        $("select-all").checked =
-          visible.length > 0 && selectedVisible === visible.length;
-        $("select-all").indeterminate =
-          selectedVisible > 0 && selectedVisible < visible.length;
-        $("delete-selected").disabled = state.selected.size === 0;
-        $("delete-selected").textContent =
-          state.selected.size > 0
-            ? `選択した ${state.selected.size} 件を削除`
-            : "選択した項目を削除";
+        const selectedVisible = visible.filter((row) => state.selected.has(row.id)).length;
+        $('select-all').checked = visible.length > 0 && selectedVisible === visible.length;
+        $('select-all').indeterminate = selectedVisible > 0 && selectedVisible < visible.length;
+        $('delete-selected').disabled = state.selected.size === 0;
+        $('delete-selected').textContent = state.selected.size > 0 ? `選択した ${state.selected.size} 件を削除` : '選択した項目を削除';
       };
 
       const load = async () => {
-        const [visitor, badgeholder] = await Promise.all([
-          api("visitor"),
-          api("badgeholder"),
-        ]);
+        const [visitor, badgeholder] = await Promise.all([api('visitor'), api('badgeholder')]);
         state.data = { visitor, badgeholder };
         const ids = new Set(state.data[state.table].map((row) => row.id));
-        state.selected = new Set(
-          [...state.selected].filter((id) => ids.has(id)),
-        );
+        state.selected = new Set([...state.selected].filter((id) => ids.has(id)));
         renderCategories();
         render();
       };
 
       const handleError = (e) => {
         if (e.status === 401) {
-          showLogin(
-            "ログインの有効期限が切れました。再度ログインしてください。",
-          );
+          showLogin('ログインの有効期限が切れました。再度ログインしてください。');
           return;
         }
-        notice("error", e.message);
+        notice('error', e.message);
       };
 
       const switchTable = (table) => {
         state.table = table;
         state.selected.clear();
-        for (const tab of document.querySelectorAll("[role=tab]")) {
-          tab.setAttribute(
-            "aria-selected",
-            String(tab.dataset.table === table),
-          );
+        for (const tab of document.querySelectorAll('[role=tab]')) {
+          tab.setAttribute('aria-selected', String(tab.dataset.table === table));
         }
-        $("search").value = "";
-        notice("", "");
+        $('search').value = '';
+        notice('', '');
         renderCategories();
         render();
       };
 
       // ---------- 削除 ----------
       const remove = async (ids, label) => {
-        if (
-          !confirm(
-            `${LABELS[state.table]}の${label}を削除します。よろしいですか？\nこの操作は取り消せません。`,
-          )
-        )
-          return;
+        if (!confirm(`${LABELS[state.table]}の${label}を削除します。よろしいですか？\nこの操作は取り消せません。`)) return;
         try {
           const result = await api(`${state.table}/delete`, { body: { ids } });
           for (const id of ids) state.selected.delete(id);
-          notice("ok", `${result.count} 件削除しました`);
+          notice('ok', `${result.count} 件削除しました`);
           await load();
         } catch (e) {
           handleError(e);
@@ -646,12 +586,10 @@
       const PREVIEW_LIMIT = 200;
 
       const cellText = (item, key) => {
-        if (!item || typeof item !== "object" || Array.isArray(item)) return "";
+        if (!item || typeof item !== 'object' || Array.isArray(item)) return '';
         const value = item[key];
-        if (value === undefined || value === null) return "";
-        return typeof value === "object"
-          ? JSON.stringify(value)
-          : String(value);
+        if (value === undefined || value === null) return '';
+        return typeof value === 'object' ? JSON.stringify(value) : String(value);
       };
 
       /** 問題の「内容」欄。重複の相手も表示する */
@@ -667,85 +605,71 @@
       const renderPreview = () => {
         const items = state.pending.items;
         const byIndex = state.pending.byIndex;
-        const onlyInvalid = $("only-invalid").checked && byIndex.size > 0;
-        const indexes = onlyInvalid
-          ? [...byIndex.keys()].sort((a, b) => a - b)
-          : items.map((_, i) => i);
+        const onlyInvalid = $('only-invalid').checked && byIndex.size > 0;
+        const indexes = onlyInvalid ? [...byIndex.keys()].sort((a, b) => a - b) : items.map((_, i) => i);
         const shown = indexes.slice(0, PREVIEW_LIMIT);
 
-        $("import-head").replaceChildren(
-          el("th", { textContent: "行" }),
-          ...KEYS.map((key) => el("th", { textContent: key })),
-        );
-        $("import-rows").replaceChildren(
+        $('import-head').replaceChildren(el('th', { textContent: '行' }), ...KEYS.map((key) => el('th', { textContent: key })));
+        $('import-rows').replaceChildren(
           ...shown.map((index) => {
             const item = items[index];
             const problems = byIndex.get(index) || [];
             const fields = new Set(problems.map((p) => p.field));
-            const tr = el(
-              "tr",
-              { className: problems.length > 0 ? "invalid" : "" },
-              [
-                el("td", { textContent: index + 1 }),
-                // オブジェクトでない行は中身をそのまま表示する
-                ...(!item || typeof item !== "object" || Array.isArray(item)
-                  ? [
-                      el("td", {
-                        colSpan: KEYS.length,
-                        className: "invalid",
-                        textContent: JSON.stringify(item),
-                      }),
-                    ]
-                  : []),
-                ...(!item || typeof item !== "object" || Array.isArray(item)
-                  ? []
-                  : KEYS
-                ).map((key) =>
-                  el("td", {
-                    className: fields.has(key) ? "invalid" : "",
-                    textContent: cellText(item, key),
-                    title: problems
-                      .filter((p) => p.field === key)
-                      .map(problemMessage)
-                      .join("\n"),
-                  }),
-                ),
-              ],
-            );
+            const tr = el('tr', { className: problems.length > 0 ? 'invalid' : '' }, [
+              el('td', { textContent: index + 1 }),
+              // オブジェクトでない行は中身をそのまま表示する
+              ...(!item || typeof item !== 'object' || Array.isArray(item)
+                ? [
+                    el('td', {
+                      colSpan: KEYS.length,
+                      className: 'invalid',
+                      textContent: JSON.stringify(item),
+                    }),
+                  ]
+                : []),
+              ...(!item || typeof item !== 'object' || Array.isArray(item) ? [] : KEYS).map((key) =>
+                el('td', {
+                  className: fields.has(key) ? 'invalid' : '',
+                  textContent: cellText(item, key),
+                  title: problems
+                    .filter((p) => p.field === key)
+                    .map(problemMessage)
+                    .join('\n'),
+                }),
+              ),
+            ]);
             tr.dataset.index = index;
             return tr;
           }),
           ...(indexes.length > shown.length
             ? [
-                el("tr", {}, [
-                  el("td", {
+                el('tr', {}, [
+                  el('td', {
                     colSpan: KEYS.length + 1,
-                    className: "muted",
+                    className: 'muted',
                     textContent: `ほか ${indexes.length - shown.length} 件`,
                   }),
                 ]),
               ]
             : []),
         );
-        $("preview-count").textContent = onlyInvalid
-          ? `問題のある ${indexes.length} 件`
-          : `${items.length} 件`;
+        $('preview-count').textContent = onlyInvalid ? `問題のある ${indexes.length} 件` : `${items.length} 件`;
       };
 
       /** プレビューの該当行までスクロールする */
       const jumpToRow = (index) => {
-        let tr = $("import-rows").querySelector(`tr[data-index="${index}"]`);
-        if (!tr && !$("only-invalid").checked) {
+        let tr = $('import-rows').querySelector(`tr[data-index="${index}"]`);
+        if (!tr && !$('only-invalid').checked) {
           // 表示範囲外なら問題のある行のみの表示に切り替える
-          $("only-invalid").checked = true;
+          $('only-invalid').checked = true;
           renderPreview();
-          tr = $("import-rows").querySelector(`tr[data-index="${index}"]`);
+          tr = $('import-rows').querySelector(`tr[data-index="${index}"]`);
         }
         if (!tr) return;
-        tr.scrollIntoView({ block: "center", behavior: "smooth" });
-        tr.classList.remove("flash");
+        tr.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        tr.classList.remove('flash');
         void tr.offsetWidth;
-        tr.classList.add("flash");
+        tr.classList.add('flash');
       };
 
       /** 検証結果(問題の一覧)を表示する */
@@ -758,26 +682,24 @@
         state.pending.byIndex = byIndex;
         state.pending.problems = problems;
 
-        $("import-error").hidden = !message;
-        $("import-error").textContent = message || "";
-        $("problems").hidden = problems.length === 0;
-        $("problem-count").textContent =
-          `${problems.length} 件` +
-          (truncated > 0 ? `（ほか ${truncated} 件は省略）` : "");
-        $("problem-rows").replaceChildren(
+        $('import-error').hidden = !message;
+        $('import-error').textContent = message || '';
+        $('problems').hidden = problems.length === 0;
+        $('problem-count').textContent = `${problems.length} 件` + (truncated > 0 ? `（ほか ${truncated} 件は省略）` : '');
+        $('problem-rows').replaceChildren(
           ...problems.map((problem) => {
-            const tr = el("tr", {}, [
-              el("td", { textContent: problem.index + 1 }),
-              el("td", { textContent: problem.name ?? "" }),
-              el("td", { className: "code", textContent: problem.code ?? "" }),
-              el("td", { textContent: problem.field ?? "（行全体）" }),
-              el("td", {
-                className: "message",
+            const tr = el('tr', {}, [
+              el('td', { textContent: problem.index + 1 }),
+              el('td', { textContent: problem.name ?? '' }),
+              el('td', { className: 'code', textContent: problem.code ?? '' }),
+              el('td', { textContent: problem.field ?? '（行全体）' }),
+              el('td', {
+                className: 'message',
                 textContent: problemMessage(problem),
               }),
             ]);
-            tr.title = "クリックでデータの該当行を表示";
-            tr.addEventListener("click", () => {
+            tr.title = 'クリックでデータの該当行を表示';
+            tr.addEventListener('click', () => {
               jumpToRow(problem.index);
               if (problem.conflict && problem.conflict.index !== undefined) {
                 // ファイル内の重複は相手の行も示す
@@ -787,37 +709,25 @@
             return tr;
           }),
         );
-        $("only-invalid-label").hidden = problems.length === 0;
-        $("only-invalid").checked = problems.length > 0;
+        $('only-invalid-label').hidden = problems.length === 0;
+        $('only-invalid').checked = problems.length > 0;
         renderPreview();
       };
 
       const downloadProblems = () => {
-        const quote = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-        const lines = [
-          ["行", "name", "code", "項目", "内容"].map(quote).join(","),
-        ];
+        const quote = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const lines = [['行', 'name', 'code', '項目', '内容'].map(quote).join(',')];
         for (const p of state.pending.problems) {
-          lines.push(
-            [
-              p.index + 1,
-              p.name,
-              p.code,
-              p.field ?? "（行全体）",
-              problemMessage(p),
-            ]
-              .map(quote)
-              .join(","),
-          );
+          lines.push([p.index + 1, p.name, p.code, p.field ?? '（行全体）', problemMessage(p)].map(quote).join(','));
         }
         // Excel で文字化けしないよう BOM を付ける
-        const blob = new Blob(["\ufeff" + lines.join("\r\n")], {
-          type: "text/csv",
+        const blob = new Blob(['\ufeff' + lines.join('\r\n')], {
+          type: 'text/csv',
         });
-        const a = el("a", {
+        const a = el('a', {
           href: URL.createObjectURL(blob),
           // ブラウザによっては日本語のファイル名が使えないため英数字にする
-          download: `import-errors-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "")}.csv`,
+          download: `import-errors-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}.csv`,
         });
         document.body.append(a);
         a.click();
@@ -827,7 +737,7 @@
 
       /** 登録(dryRun の場合は検証のみ) */
       const sendImport = (dryRun) =>
-        api(`${state.table}/import${dryRun ? "?dry_run=1" : ""}`, {
+        api(`${state.table}/import${dryRun ? '?dry_run=1' : ''}`, {
           body: state.pending.items,
         });
 
@@ -836,20 +746,14 @@
         try {
           items = JSON.parse(await file.text());
         } catch (e) {
-          notice(
-            "error",
-            `${file.name} を JSON として読み込めませんでした: ${e.message}`,
-          );
+          notice('error', `${file.name} を JSON として読み込めませんでした: ${e.message}`);
           return;
         }
         if (!Array.isArray(items) || items.length === 0) {
-          notice(
-            "error",
-            `${file.name}: JSON は1件以上のオブジェクトの配列にしてください`,
-          );
+          notice('error', `${file.name}: JSON は1件以上のオブジェクトの配列にしてください`);
           return;
         }
-        notice("", "");
+        notice('', '');
         state.pending = {
           fileName: file.name,
           items,
@@ -857,21 +761,20 @@
           problems: [],
         };
 
-        $("import-summary").textContent =
-          `${file.name}（${items.length} 件）を${LABELS[state.table]}に登録します。`;
-        $("import-ok").textContent = `${items.length} 件を登録する`;
-        $("import-ok").disabled = true;
-        showProblems("", [], 0);
-        $("import-error").hidden = false;
-        $("import-error").className = "notice";
-        $("import-error").textContent = "データを検証しています…";
-        $("import-dialog").showModal();
+        $('import-summary').textContent = `${file.name}（${items.length} 件）を${LABELS[state.table]}に登録します。`;
+        $('import-ok').textContent = `${items.length} 件を登録する`;
+        $('import-ok').disabled = true;
+        showProblems('', [], 0);
+        $('import-error').hidden = false;
+        $('import-error').className = 'notice';
+        $('import-error').textContent = 'データを検証しています…';
+        $('import-dialog').showModal();
 
         try {
           await sendImport(true);
-          $("import-error").className = "notice ok";
-          $("import-error").textContent = "問題は見つかりませんでした。";
-          $("import-ok").disabled = false;
+          $('import-error').className = 'notice ok';
+          $('import-error').textContent = '問題は見つかりませんでした。';
+          $('import-ok').disabled = false;
         } catch (e) {
           handleImportError(e);
         }
@@ -879,30 +782,23 @@
 
       const handleImportError = (e) => {
         if (e.status === 401) {
-          $("import-dialog").close();
+          $('import-dialog').close();
           handleError(e);
           return;
         }
-        $("import-error").className = "notice error";
+        $('import-error').className = 'notice error';
         const body = e.body || {};
-        showProblems(
-          e.message,
-          Array.isArray(body.errors) ? body.errors : [],
-          body.truncated || 0,
-        );
-        $("import-ok").disabled = true;
+        showProblems(e.message, Array.isArray(body.errors) ? body.errors : [], body.truncated || 0);
+        $('import-ok').disabled = true;
       };
 
       const submitImport = async () => {
         if (!state.pending) return;
-        $("import-ok").disabled = true;
+        $('import-ok').disabled = true;
         try {
           const result = await sendImport(false);
-          $("import-dialog").close();
-          notice(
-            "ok",
-            `${LABELS[state.table]}を ${result.count} 件登録しました`,
-          );
+          $('import-dialog').close();
+          notice('ok', `${LABELS[state.table]}を ${result.count} 件登録しました`);
           await load();
         } catch (e) {
           // 検証後に他の人が登録した等で重複した場合もここで表示する
@@ -912,69 +808,65 @@
 
       // ---------- ログイン ----------
       const showLogin = (text) => {
-        $("app").hidden = true;
-        $("logout").hidden = true;
-        $("user").textContent = "";
-        $("login").hidden = false;
-        $("login-error").textContent = text || "";
+        $('app').hidden = true;
+        $('logout').hidden = true;
+        $('user').textContent = '';
+        $('login').hidden = false;
+        $('login-error').textContent = text || '';
       };
 
       const start = async () => {
         try {
-          const me = await api("me");
-          $("user").textContent = me.name;
-          $("logout").hidden = false;
-          $("login").hidden = true;
-          $("app").hidden = false;
+          const me = await api('me');
+          $('user').textContent = me.name;
+          $('logout').hidden = false;
+          $('login').hidden = true;
+          $('app').hidden = false;
           await load();
         } catch (e) {
-          if (e.status === 401) showLogin("");
+          if (e.status === 401) showLogin('');
           else showLogin(e.message);
         }
       };
 
       // ---------- イベント ----------
-      for (const tab of document.querySelectorAll("[role=tab]")) {
-        tab.addEventListener("click", () => switchTable(tab.dataset.table));
+      for (const tab of document.querySelectorAll('[role=tab]')) {
+        tab.addEventListener('click', () => switchTable(tab.dataset.table));
       }
-      $("search").addEventListener("input", render);
-      $("category").addEventListener("change", render);
-      $("reload").addEventListener("click", () => {
-        notice("", "");
+      $('search').addEventListener('input', render);
+      $('category').addEventListener('change', render);
+      $('reload').addEventListener('click', () => {
+        notice('', '');
         load().catch(handleError);
       });
-      $("select-all").addEventListener("change", () => {
+      $('select-all').addEventListener('change', () => {
         const visible = filtered();
         for (const row of visible) {
-          if ($("select-all").checked) state.selected.add(row.id);
+          if ($('select-all').checked) state.selected.add(row.id);
           else state.selected.delete(row.id);
         }
         render();
       });
-      $("delete-selected").addEventListener("click", () =>
-        remove([...state.selected], `選択した ${state.selected.size} 件`),
-      );
-      $("import").addEventListener("click", () => $("file").click());
-      $("file").addEventListener("change", () => {
-        const file = $("file").files[0];
-        $("file").value = "";
+      $('delete-selected').addEventListener('click', () => remove([...state.selected], `選択した ${state.selected.size} 件`));
+      $('import').addEventListener('click', () => $('file').click());
+      $('file').addEventListener('change', () => {
+        const file = $('file').files[0];
+        $('file').value = '';
         if (file) openImport(file);
       });
-      $("import-cancel").addEventListener("click", () =>
-        $("import-dialog").close(),
-      );
-      $("import-ok").addEventListener("click", submitImport);
-      $("only-invalid").addEventListener("change", renderPreview);
-      $("problem-csv").addEventListener("click", downloadProblems);
-      $("logout").addEventListener("click", async () => {
+      $('import-cancel').addEventListener('click', () => $('import-dialog').close());
+      $('import-ok').addEventListener('click', submitImport);
+      $('only-invalid').addEventListener('change', renderPreview);
+      $('problem-csv').addEventListener('click', downloadProblems);
+      $('logout').addEventListener('click', async () => {
         try {
-          await api("logout", { method: "POST" });
+          await api('logout', { method: 'POST' });
         } catch {
           // 失敗しても画面上はログアウト扱い
         }
-        showLogin("ログアウトしました。");
+        showLogin('ログアウトしました。');
       });
-      $("sample").textContent = JSON.stringify(SAMPLE, null, 2);
+      $('sample').textContent = JSON.stringify(SAMPLE, null, 2);
 
       start();
     </script>
