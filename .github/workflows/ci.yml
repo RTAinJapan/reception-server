@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 管理画面の HTML は server/ と php/ の両方に同じものを置いている
+  admin-html:
+    name: Admin HTML is in sync
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compare server/admin and php/admin
+        run: |
+          if ! diff -u server/admin/index.html php/admin/index.html; then
+            echo "::error::server/admin/index.html と php/admin/index.html の内容が異なります。server で npm run sync:admin を実行してください"
+            exit 1
+          fi
+
+  server:
+    name: Node (build / lint)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - run: npm ci
+      - run: npm run build
+      - run: npm run lint
+      - run: npm run format:check
+
+  php:
+    name: PHP (syntax)
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ['7.4', '8.5']
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+
+      - name: php -l
+        run: |
+          for f in $(find php -name '*.php'); do
+            php -d error_reporting=-1 -l "$f" 2>&1 | grep -v '^No syntax errors' && exit 1 || true
+          done
