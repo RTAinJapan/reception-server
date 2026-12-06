@@ -139,6 +139,34 @@
         align-items: center;
         margin-bottom: 12px;
       }
+      .menu-wrap {
+        position: relative;
+      }
+      .menu {
+        position: absolute;
+        right: 0;
+        top: calc(100% + 4px);
+        z-index: 10;
+        display: flex;
+        flex-direction: column;
+        min-width: 220px;
+        padding: 4px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+      }
+      .menu button {
+        border: none;
+        text-align: left;
+        padding: 8px 10px;
+      }
+      .menu button:hover {
+        background: var(--row-hover);
+      }
+      .menu .muted {
+        font-size: 12px;
+      }
       .toolbar .spacer {
         flex: 1;
       }
@@ -401,6 +429,13 @@
           <span id="shown" class="muted"></span>
           <span class="spacer"></span>
           <button id="reload">再読み込み</button>
+          <span class="menu-wrap">
+            <button id="export" disabled aria-haspopup="menu" aria-expanded="false">選択した項目をエクスポート</button>
+            <span id="export-menu" class="menu" role="menu" hidden>
+              <button role="menuitem" data-format="json">JSON<br /><span class="muted" id="export-json-note"></span></button>
+              <button role="menuitem" data-format="csv">CSV<br /><span class="muted">Excel などで開ける形式</span></button>
+            </span>
+          </span>
           <button id="delete-selected" class="danger" disabled>選択した項目を削除</button>
           <button id="add" data-for="person">1件追加</button>
           <button id="import" class="primary" data-for="person">JSON インポート</button>
@@ -774,6 +809,8 @@
         $('select-all').checked = visible.length > 0 && selectedVisible === visible.length;
         $('select-all').indeterminate = selectedVisible > 0 && selectedVisible < visible.length;
         $('delete-selected').disabled = state.selected.size === 0;
+        $('export').disabled = state.selected.size === 0;
+        $('export').textContent = state.selected.size > 0 ? `選択した ${state.selected.size} 件をエクスポート` : '選択した項目をエクスポート';
         $('delete-selected').textContent = state.selected.size > 0 ? `選択した ${state.selected.size} 件を削除` : '選択した項目を削除';
       };
 
@@ -797,6 +834,7 @@
       };
 
       const switchTable = (table) => {
+        toggleExportMenu(false);
         state.table = table;
         state.selected.clear();
         for (const tab of document.querySelectorAll('[role=tab]')) {
@@ -811,6 +849,86 @@
         renderCategories();
         renderHead();
         render();
+      };
+
+      // ---------- ダウンロード / エクスポート ----------
+      /** ファイル名用の日時 (ローカル時刻 YYYYMMDD-HHmmss) */
+      const fileTimestamp = () => {
+        const d = new Date();
+        const p = (n) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+      };
+
+      /** CSV の文字列を作る。Excel で文字化けしないよう BOM を付ける */
+      const toCsv = (header, rows) => {
+        const quote = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        return '\ufeff' + [header, ...rows].map((row) => row.map(quote).join(',')).join('\r\n');
+      };
+
+      const downloadFile = (content, type, fileName) => {
+        const a = el('a', {
+          href: URL.createObjectURL(new Blob([content], { type })),
+          // ブラウザによっては日本語のファイル名が使えないため英数字にする
+          download: fileName,
+        });
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      };
+
+      /** 選択した行(絞り込みで非表示の行も含む)。表示と同じ並び順 */
+      const selectedRows = () => {
+        const rows = state.data[state.table].filter((row) => state.selected.has(row.id));
+        if (!isPerson()) {
+          const order = $('sort').value === 'asc' ? 1 : -1;
+          rows.sort((a, b) => (a.timestamp < b.timestamp ? -order : a.timestamp > b.timestamp ? order : (a.id - b.id) * order));
+        }
+        return rows;
+      };
+
+      const exportSelected = (format) => {
+        const rows = selectedRows();
+        if (rows.length === 0) return;
+        const name = `${state.table}-${fileTimestamp()}`;
+
+        if (format === 'json') {
+          // 観客・名札持ちはインポートと同じ形式(そのまま再インポートできる)
+          const data = isPerson()
+            ? rows.map((row) => Object.fromEntries(KEYS.map((key) => [key, key === 'start_at' || key === 'end_at' ? formatDate(row[key]) : row[key]])))
+            : rows.map((row) => ({ id: row.id, timestamp: formatTime(row.timestamp), name: row.name, category: row.category, code: row.code }));
+          downloadFile(JSON.stringify(data, null, 2) + '\n', 'application/json', `${name}.json`);
+        } else if (isPerson()) {
+          const csvRows = rows.map((row) => {
+            const times = state.acceptedByCode.get(row.code) || [];
+            return [
+              row.id,
+              ...KEYS.map((key) => (key === 'start_at' || key === 'end_at' ? formatDate(row[key]) : row[key])),
+              times.length > 0 ? '受付済み' : '未受付',
+              times.length > 0 ? formatTime(times[times.length - 1]) : '',
+              times.length,
+            ];
+          });
+          downloadFile(toCsv(['id', ...KEYS, '受付状況', '最終受付時刻', '受付回数'], csvRows), 'text/csv', `${name}.csv`);
+        } else {
+          const csvRows = rows.map((row) => {
+            const person = state.personByCode.get(row.code);
+            return [row.id, formatTime(row.timestamp), row.name, row.category, row.code, person ? `${LABELS[person.table]} ID ${person.row.id}` : '未登録のコード'];
+          });
+          downloadFile(toCsv(['id', 'timestamp', 'name', 'category', 'code', '登録データ'], csvRows), 'text/csv', `${name}.csv`);
+        }
+        notice('ok', `${TAB_LABELS[state.table]}を ${rows.length} 件エクスポートしました（${format.toUpperCase()}）`);
+      };
+
+      const toggleExportMenu = (open) => {
+        const menu = $('export-menu');
+        const show = open ?? menu.hidden;
+        menu.hidden = !show;
+        $('export').setAttribute('aria-expanded', String(show));
+        if (show) {
+          $('export-json-note').textContent = isPerson() ? 'インポートと同じ形式（再インポートできる）' : '受付時刻・名前・カテゴリ・コード';
+          menu.querySelector('button').focus();
+        }
       };
 
       // ---------- 削除 ----------
@@ -960,24 +1078,8 @@
       };
 
       const downloadProblems = () => {
-        const quote = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-        const lines = [['行', 'name', 'code', '項目', '内容'].map(quote).join(',')];
-        for (const p of state.pending.problems) {
-          lines.push([p.index + 1, p.name, p.code, p.field ?? '（行全体）', problemMessage(p)].map(quote).join(','));
-        }
-        // Excel で文字化けしないよう BOM を付ける
-        const blob = new Blob(['\ufeff' + lines.join('\r\n')], {
-          type: 'text/csv',
-        });
-        const a = el('a', {
-          href: URL.createObjectURL(blob),
-          // ブラウザによっては日本語のファイル名が使えないため英数字にする
-          download: `import-errors-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}.csv`,
-        });
-        document.body.append(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        const rows = state.pending.problems.map((p) => [p.index + 1, p.name, p.code, p.field ?? '（行全体）', problemMessage(p)]);
+        downloadFile(toCsv(['行', 'name', 'code', '項目', '内容'], rows), 'text/csv', `import-errors-${fileTimestamp()}.csv`);
       };
 
       /** 登録(dryRun の場合は検証のみ) */
@@ -1210,6 +1312,25 @@
       for (const node of document.querySelectorAll('[data-for]')) {
         node.hidden = node.dataset.for !== 'person';
       }
+      $('export').addEventListener('click', (event) => {
+        event.stopPropagation();
+        toggleExportMenu();
+      });
+      for (const item of document.querySelectorAll('#export-menu [data-format]')) {
+        item.addEventListener('click', () => {
+          toggleExportMenu(false);
+          exportSelected(item.dataset.format);
+        });
+      }
+      document.addEventListener('click', (event) => {
+        if (!event.target.closest('.menu-wrap')) toggleExportMenu(false);
+      });
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !$('export-menu').hidden) {
+          toggleExportMenu(false);
+          $('export').focus();
+        }
+      });
       $('delete-selected').addEventListener('click', () => remove([...state.selected], `選択した ${state.selected.size} 件`));
       $('import').addEventListener('click', () => $('file').click());
       $('add').addEventListener('click', openAdd);
